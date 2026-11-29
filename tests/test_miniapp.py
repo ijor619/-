@@ -92,7 +92,7 @@ class MiniAppApiTests(AioHTTPTestCase):
         self.assertFalse(data["trading_enabled"])
         self.assertEqual(data["mode"], "read-only")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
-        self.assertEqual((await self.client.post("/api/orders")).status, 404)
+        self.assertEqual((await self.client.post("/api/orders", headers={"X-Telegram-Init-Data": signed_data()})).status, 404)
 
     async def test_home_and_js_serve_without_secret(self):
         response = await self.client.get("/")
