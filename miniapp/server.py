@@ -233,6 +233,10 @@ async def app_js(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "app.js")
 
 
+async def diary_js(request: web.Request) -> web.Response:
+    return web.FileResponse(HERE / "diary.js")
+
+
 def create_app(bot_token: str | None = None, journal_path: str | None = None) -> web.Application:
     token = bot_token or os.getenv("WEBAPP_BOT_TOKEN") or os.getenv("BOT_TOKEN", "")
     if not token:
@@ -249,6 +253,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app["quote_lock"] = asyncio.Lock()
     app.router.add_get("/", index)
     app.router.add_get("/app.js", app_js)
+    app.router.add_get("/diary.js", diary_js)
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/quotes", api_quotes)
     app.router.add_get("/api/diary", api_diary_list)
