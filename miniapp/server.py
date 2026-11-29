@@ -21,6 +21,7 @@ from aiohttp import web, ClientSession, ClientTimeout
 
 import moex
 from miniapp import diary
+from screener import MIN_TURNOVER
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
@@ -263,7 +264,7 @@ def _screener_market_snapshot(scr, window: str = "1d") -> dict:
             "priced": sum(r["price"] is not None for r in rows),
             "with_change": sum(r["change_pct"] is not None for r in rows),
             "rows": rows, "updated_at": updated,
-            "minimum_turnover_rub": 50000000,
+            "minimum_turnover_rub": MIN_TURNOVER,
             "message": ("Скринер загружается. Обнови страницу через минуту."
                         if not rows else None)}
 
