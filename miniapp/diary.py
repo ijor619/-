@@ -172,9 +172,27 @@ def _validate(body: dict, existing: dict | None = None) -> dict:
     return data
 
 
+def _calendar_date(row: dict) -> str:
+    """One historical date per journal record, always in Moscow time.
+
+    Draft: date of original signal if imported, else draft creation.
+    Open: actual user-entered entry time, else creation.
+    Closed: actual user-entered exit time, else last edit.
+    """
+    state = row["status"]
+    if state == "draft":
+        stamp = row["plan_created_ts"] or row["created_ts"]
+    elif state == "open":
+        stamp = row["entry_ts"] or row["created_ts"]
+    else:
+        stamp = row["exit_ts"] or row["updated_ts"]
+    return datetime.fromtimestamp(stamp, MSK).date().isoformat()
+
+
 def _row_dict(row: sqlite3.Row | dict) -> dict:
     result = dict(row)
     result.pop("uid", None)
+    result["calendar_date"] = _calendar_date(result)
     if result["status"] == "closed" and result["entry_price"] > 0 and result["quantity"] > 0:
         q, entry, exit_ = result["quantity"], result["entry_price"], result["exit_price"]
         gross = (exit_ - entry) * q * result["direction"]
@@ -311,7 +329,8 @@ def list_trades(path: str | Path, uid: int, limit: int = 250) -> dict:
     trades = [_row_dict(row) for row in rows]
     completed = [t for t in trades if t["status"] == "closed" and t["pnl"]]
     groups: dict[str, dict] = {}
-    calendar: dict[tuple[str, str], dict] = defaultdict(lambda: {"count": 0, "net_rub": 0.0})
+    calendar: dict[tuple[str, str], dict] = defaultdict(
+        lambda: {"count": 0, "draft": 0, "open": 0, "closed": 0, "net_rub": 0.0})
     for mode in ("paper", "manual_real"):
         group = [t for t in completed if t["mode"] == mode]
         positives = [t for t in group if t["pnl"]["net_rub"] > 0]
@@ -324,13 +343,15 @@ def list_trades(path: str | Path, uid: int, limit: int = 250) -> dict:
             "net_rub": round(sum(t["pnl"]["net_rub"] for t in group), 2),
             "pf": round(gains / losses, 2) if losses > 0 else None,
         }
-    for trade in completed:
-        day = datetime.fromtimestamp(trade["exit_ts"], MSK).date().isoformat()
-        d = calendar[(day, trade["mode"])]
+    for trade in trades:
+        d = calendar[(trade["calendar_date"], trade["mode"])]
         d["count"] += 1
-        d["net_rub"] += trade["pnl"]["net_rub"]
-    days = [{"date": date, "mode": mode, "count": data["count"],
-             "net_rub": round(data["net_rub"], 2)}
+        d[trade["status"]] += 1
+        # Never suggest an unrealised gain for draft/open entries.
+        if trade["status"] == "closed" and trade["pnl"] is not None:
+            d["net_rub"] += trade["pnl"]["net_rub"]
+    days = [{"date": date, "mode": mode, **{k: round(v, 2) if k == "net_rub" else v
+             for k, v in data.items()}}
             for (date, mode), data in sorted(calendar.items(), reverse=True)]
     return {"trades": trades, "summary": groups, "calendar": days,
             "commission_per_side_pct": FEE_PER_SIDE * 100,
