@@ -66,6 +66,8 @@ async def api_guard(request: web.Request, handler):
         raw = request.headers.get("X-Telegram-Init-Data", "")
         try:
             request["uid"] = verify_init_data(raw, request.app["bot_token"])
+            if request.app["allowed_ids"] and request["uid"] not in request.app["allowed_ids"]:
+                raise ValueError("private app")
         except ValueError:
             raise web.HTTPUnauthorized(text="Open StockBot Terminal through Telegram")
     response = await handler(request)
@@ -238,6 +240,8 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     root = Path(journal_path or (Path(os.getenv("DATA_FILE", "data/users.json")).parent / "ideas.json"))
     app = web.Application(middlewares=[api_guard], client_max_size=16 * 1024)
     app["bot_token"] = token
+    app["allowed_ids"] = {int(x) for x in os.getenv("OWNER_ID", "").replace(";", ",").split(",")
+                          if x.strip().isdigit()}
     app["journal_path"] = root
     app["diary_path"] = root.parent / "miniapp_diary.sqlite3"
     diary.initialize(app["diary_path"])
