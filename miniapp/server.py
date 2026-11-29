@@ -1,7 +1,7 @@
-"""Read-only, separately deployed Telegram Mini App API for StockBot.
+"""Telegram Mini App API for StockBot: private editable diary; broker read-only.
 
-Start: python -m miniapp.server
-Place behind HTTPS reverse proxy. No account/order/trading endpoints exist.
+Start: python -m miniapp.server behind HTTPS reverse proxy.
+No broker order or account-mutation endpoints exist.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web, ClientSession, ClientTimeout
 
 import moex
+from miniapp import diary
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
@@ -140,7 +141,7 @@ async def api_dashboard(request: web.Request) -> web.Response:
                       "created_ts": int(x.get("created_ts", 0))})
     return web.json_response({"as_of": datetime.now(MSK).isoformat(),
                               "user_id": uid, "edge": _edge(journal, request.app["journal_path"].parent),
-                              "ideas": ideas, "mode": "read-only", "trading_enabled": False})
+                              "ideas": ideas, "mode": "paper-and-manual-journal", "trading_enabled": False})
 
 
 async def api_quotes(request: web.Request) -> web.Response:
@@ -174,6 +175,54 @@ async def api_quotes(request: web.Request) -> web.Response:
         return web.json_response(payload)
 
 
+async def api_diary_list(request: web.Request) -> web.Response:
+    uid = request["uid"]
+    return web.json_response(diary.list_trades(request.app["diary_path"], uid))
+
+
+async def api_diary_sync(request: web.Request) -> web.Response:
+    uid = request["uid"]
+    ideas = _mine(_journal(request.app["journal_path"]), uid)
+    count = diary.sync_taken(request.app["diary_path"], uid, ideas)
+    return web.json_response({"imported": count})
+
+
+async def api_diary_create(request: web.Request) -> web.Response:
+    payload = await request.json()
+    try:
+        result = diary.create_trade(request.app["diary_path"], request["uid"], payload)
+    except diary.DiaryError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from exc
+    return web.json_response(result, status=201)
+
+
+async def api_diary_update(request: web.Request) -> web.Response:
+    payload = await request.json()
+    if not isinstance(payload, dict) or "revision" not in payload:
+        raise web.HTTPBadRequest(text="Нужна версия записи")
+    revision = payload["revision"]
+    fields = {k: v for k, v in payload.items() if k != "revision"}
+    try:
+        result = diary.update_trade(request.app["diary_path"], request["uid"],
+                                    int(request.match_info["trade_id"]), fields, revision)
+    except diary.DiaryNotFound as exc:
+        raise web.HTTPNotFound(text=str(exc)) from exc
+    except diary.DiaryConflict as exc:
+        raise web.HTTPConflict(text=str(exc)) from exc
+    except diary.DiaryError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from exc
+    return web.json_response(result)
+
+
+async def api_diary_history(request: web.Request) -> web.Response:
+    try:
+        events = diary.trade_events(request.app["diary_path"], request["uid"],
+                                    int(request.match_info["trade_id"]))
+    except diary.DiaryNotFound as exc:
+        raise web.HTTPNotFound(text=str(exc)) from exc
+    return web.json_response({"events": events})
+
+
 async def index(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "index.html")
 
@@ -190,12 +239,19 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app = web.Application(middlewares=[api_guard], client_max_size=16 * 1024)
     app["bot_token"] = token
     app["journal_path"] = root
+    app["diary_path"] = root.parent / "miniapp_diary.sqlite3"
+    diary.initialize(app["diary_path"])
     app["quotes_cache"] = None
     app["quote_lock"] = asyncio.Lock()
     app.router.add_get("/", index)
     app.router.add_get("/app.js", app_js)
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/quotes", api_quotes)
+    app.router.add_get("/api/diary", api_diary_list)
+    app.router.add_post("/api/diary", api_diary_create)
+    app.router.add_post("/api/diary/sync", api_diary_sync)
+    app.router.add_patch("/api/diary/{trade_id:[0-9]+}", api_diary_update)
+    app.router.add_get("/api/diary/{trade_id:[0-9]+}/history", api_diary_history)
     return app
 
 
