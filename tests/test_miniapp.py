@@ -133,6 +133,9 @@ class MiniAppApiTests(AioHTTPTestCase):
         diary_script = await self.client.get("/diary.js")
         self.assertEqual(diary_script.status, 200)
         self.assertNotIn(TOKEN, await diary_script.text())
+        time_script = await self.client.get("/time-utils.js")
+        self.assertEqual(time_script.status, 200)
+        self.assertIn("fromMskParts", await time_script.text())
 
 
 if __name__ == "__main__":
