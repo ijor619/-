@@ -39,6 +39,11 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Verify Moscow diary time handling
         run: node --test tests/test_diary_time.cjs
+      - name: Check Mini App JavaScript syntax
+        run: |
+          node --check miniapp/app.js
+          node --check miniapp/diary.js
+          node --check miniapp/signal-details.js
 
   docker-image:
     runs-on: ubuntu-latest
