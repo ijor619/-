@@ -135,9 +135,9 @@ def _validate(body: dict, existing: dict | None = None) -> dict:
     data["ticker"] = ticker
     if isinstance(data["direction"], bool) or data["direction"] not in (-1, 1):
         raise DiaryError("Направление должно быть лонг или шорт")
-    if data["mode"] not in TRADE_MODES:
+    if not isinstance(data["mode"], str) or data["mode"] not in TRADE_MODES:
         raise DiaryError("Неизвестный тип сделки")
-    if data["status"] not in STATUSES:
+    if not isinstance(data["status"], str) or data["status"] not in STATUSES:
         raise DiaryError("Неизвестный статус сделки")
     for field in ("entry_price", "exit_price", "stop_price", "target_price"):
         data[field] = _number(data[field], field, max_value=1e9)
