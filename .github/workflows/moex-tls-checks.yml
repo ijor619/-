@@ -8,6 +8,8 @@ on:
       - "screener.py"
       - "tests/test_screener_tls.py"
       - "bot.py"
+      - "edge_research.py"
+      - "tests/test_edge_research.py"
       - "ssl_diagnostics.py"
       - "tests/test_ssl_diagnostics.py"
       - "tests/test_moex_tls.py"

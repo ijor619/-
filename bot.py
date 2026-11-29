@@ -35,6 +35,7 @@ import cscalp
 import events as evmod
 import market
 import moex
+import edge_research
 import ssl_diagnostics
 import performance as perf
 import tape
@@ -116,6 +117,7 @@ HELP = (
     "/dayresult — итог дня: сделки, позиции и идеи\n"
     "/paperstats [30] [SBER] — виртуальные сделки, где нажато «Взял»\n"
     "/diag — версия и состояние источников данных\n"
+    "/edge 180 — независимый аудит торговых идей и издержек\n"
     "/sslcheck — проверка TLS-цепочки Мосбиржи (только владелец)\n"
     "/flow on|off — торговые идеи; /flow raw on — диагностические события ленты\n"
     "/stats [7] [TICKER] — точность сигналов за N дней\n"
@@ -1057,6 +1059,23 @@ async def cmd_ideas(m: Message, idea_journal: IdeaJournal, store: Store) -> None
     await m.answer(idea_journal.stats(m.from_user.id, days, ticker))
 
 
+@router.message(Command("edge"))
+async def cmd_edge(m: Message, idea_journal: IdeaJournal) -> None:
+    """Read-only forward trading research; does not execute broker trades."""
+    days = 180
+    args = (m.text or "").split()[1:]
+    if args and args[0].isdigit():
+        days = max(1, min(int(args[0]), 180))
+    try:
+        data_dir = os.path.dirname(DATA_FILE) or "."
+        report = edge_research.report(idea_journal.ideas, m.from_user.id, data_dir, days=days)
+        for chunk in _split_html(report):
+            await m.answer(chunk)
+    except (OSError, ValueError, TypeError) as exc:
+        log.exception("edge research failed")
+        await m.answer(f"⚠️ Отчёт недоступен: <code>{esc(type(exc).__name__)}</code>")
+
+
 @router.message(Command("paperstats"))
 async def cmd_paperstats(m: Message, idea_journal: IdeaJournal) -> None:
     days, ticker = 30, ""
@@ -1752,6 +1771,7 @@ async def on_added(ev) -> None:
 BOT_COMMANDS = [
     ("version", "Номер запущенной сборки"),
     ("diag", "Диагностика версии и источников"),
+    ("edge", "Проверка торгового преимущества — /edge 180"),
     ("sslcheck", "Проверка TLS Мосбиржи (OWNER_ID)"),
     ("list", "Мои бумаги и цены"),
     ("screener", "Скринер: что двигается — /screener 15m|vol"),
