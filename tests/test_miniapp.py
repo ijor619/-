@@ -10,7 +10,11 @@ from urllib.parse import urlencode
 
 from aiohttp.test_utils import AioHTTPTestCase
 
-from miniapp.server import create_app, verify_init_data, _mine, _edge
+from miniapp.server import create_app, verify_init_data, _mine, _edge, _screener_market_snapshot
+from screener import Sec
+from types import SimpleNamespace
+from collections import deque
+from datetime import datetime, timezone, timedelta
 
 
 TOKEN = "123456:some-test-telegram-token"
@@ -56,6 +60,43 @@ class TelegramAuthTests(unittest.TestCase):
         mine = _mine(ideas, 123)
         self.assertEqual([x["id"] for x in mine], ["a"])
         self.assertEqual(_edge(mine, Path("/nonexistent"))["count"], 0)
+
+
+class ScreenerMarketTests(unittest.TestCase):
+    def make_screener(self):
+        now = time.time()
+        growing = Sec("PLZL", "Полюс", "u1", 100, 8e9)
+        growing.last, growing.last_ts, growing.sector = 105, now - 60, "Materials"
+        growing.hist.extend([(now-3600,100), (now-1860,102), (now-60,105)])
+        missing = Sec("YDEX", "Яндекс", "u2", 3000, 3e9)
+        return SimpleNamespace(secs={"PLZL": growing, "YDEX": missing},
+                               updated=datetime.fromtimestamp(now-60, timezone(timedelta(hours=3))))
+
+    def test_market_returns_every_instrument_with_explicit_missing_data(self):
+        result = _screener_market_snapshot(self.make_screener(), "1d")
+        self.assertEqual(result["state"], "ready")
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(result["priced"], 1)
+        self.assertEqual(result["with_change"], 1)
+        self.assertEqual([x["ticker"] for x in result["rows"]], ["PLZL", "YDEX"])
+        first, second = result["rows"]
+        self.assertEqual(first["change_pct"], 5)
+        self.assertEqual(first["sector"], "Materials")
+        self.assertEqual(first["price"], 105)
+        self.assertIsNone(second["price"])
+        self.assertIsNone(second["change_pct"])
+
+    def test_short_window_after_restart_is_unknown_not_zero(self):
+        result = _screener_market_snapshot(self.make_screener(), "4h")
+        self.assertEqual(result["with_change"], 0)
+        self.assertIsNone(result["rows"][0]["change_pct"])
+
+    def test_empty_and_unavailable_market_are_explicit(self):
+        self.assertEqual(_screener_market_snapshot(None)["state"], "unavailable")
+        empty = SimpleNamespace(secs={}, updated=None)
+        self.assertEqual(_screener_market_snapshot(empty)["state"], "warming")
+        with self.assertRaises(ValueError):
+            _screener_market_snapshot(self.make_screener(), "vol")
 
 
 class MiniAppApiTests(AioHTTPTestCase):
@@ -113,6 +154,21 @@ class MiniAppApiTests(AioHTTPTestCase):
         self.assertEqual(denied.status, 404)
         anonymous = await self.client.get("/api/signals/my1")
         self.assertEqual(anonymous.status, 401)
+
+    async def test_market_needs_auth_and_reports_screener_unavailable(self):
+        noauth = await self.client.get("/api/market?window=1d")
+        self.assertEqual(noauth.status, 401)
+        headers = {"X-Telegram-Init-Data": signed_data(uid=123)}
+        ok = await self.client.get("/api/market?window=1d", headers=headers)
+        self.assertEqual(ok.status, 200)
+        data = await ok.json()
+        self.assertEqual(data["state"], "unavailable")
+        self.assertEqual(data["rows"], [])
+        self.assertEqual((await self.client.get(
+            "/api/market?window=bogus", headers=headers)).status, 400)
+        script = await self.client.get("/market.js")
+        self.assertEqual(script.status, 200)
+        self.assertIn("market-sector", await script.text())
 
     async def test_diary_endpoints_require_signed_auth_and_enforce_user_isolation(self):
         anon = await self.client.get("/api/diary")
