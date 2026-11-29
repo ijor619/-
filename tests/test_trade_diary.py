@@ -87,6 +87,37 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(t["status"], "draft")
         self.assertEqual(diary.list_trades(self.path, 20)["trades"], [])
 
+    def test_calendar_includes_drafts_open_and_closed_without_unrealized_pnl(self):
+        from datetime import datetime, timedelta, timezone
+        msk = timezone(timedelta(hours=3))
+        signal_ts = datetime(2026, 11, 12, 14, 30, tzinfo=msk).timestamp()
+        entry_ts = datetime(2026, 11, 13, 10, 10, tzinfo=msk).timestamp()
+        exit_ts = datetime(2026, 11, 14, 11, 20, tzinfo=msk).timestamp()
+
+        # An imported draft is assigned the original signal date.
+        idea = {"id": "nov12", "ticker": "RUAL", "direction": 1,
+                "stop": 20, "target1": 24, "trigger": 22,
+                "created_ts": signal_ts,
+                "deliveries": [{"uid": 10, "decision": "taken"}]}
+        diary.sync_taken(self.path, 10, [idea])
+        opening = diary.create_trade(self.path, 10, {"ticker": "YDEX",
+            "mode": "manual_real", "status": "open", "entry_ts": entry_ts,
+            "quantity": 2, "entry_price": 100, "stop_price": 98})
+        diary.create_trade(self.path, 10, {"ticker": "PLZL",
+            "mode": "paper", "status": "closed", "entry_ts": entry_ts,
+            "exit_ts": exit_ts, "quantity": 2, "entry_price": 100,
+            "exit_price": 110, "stop_price": 98})
+        result = diary.list_trades(self.path, 10)
+        days = {(d["date"], d["mode"]): d for d in result["calendar"]}
+        self.assertEqual(days[("2026-11-12", "paper")]["draft"], 1)
+        self.assertEqual(days[("2026-11-12", "paper")]["net_rub"], 0)
+        self.assertEqual(days[("2026-11-13", "manual_real")]["open"], 1)
+        self.assertEqual(days[("2026-11-13", "manual_real")]["net_rub"], 0)
+        self.assertEqual(days[("2026-11-14", "paper")]["closed"], 1)
+        self.assertGreater(days[("2026-11-14", "paper")]["net_rub"], 0)
+        self.assertEqual(len(result["trades"]), 3)
+        self.assertEqual(diary.list_trades(self.path, 999)["calendar"], [])
+
     def test_bad_fields_invalid_dates_and_nonfinite_numbers_rejected(self):
         with self.assertRaises(diary.DiaryError):
             diary.create_trade(self.path, 10, {"ticker": "YDEX", "uid": 11})
