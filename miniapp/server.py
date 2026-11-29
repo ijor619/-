@@ -210,6 +210,72 @@ async def api_signal_detail(request: web.Request) -> web.Response:
     return web.json_response(_idea_detail(matching))
 
 
+SCREENER_WINDOWS = frozenset(("15m", "30m", "1h", "4h", "1d"))
+
+
+def _screener_market_snapshot(scr, window: str = "1d") -> dict:
+    """Snapshot of the existing live screener universe; never fetches independently.
+
+    Includes *every* selected security, including instruments without sufficient
+    intraday history after restart. Missing changes are null, not a fabricated 0%.
+    """
+    if window not in SCREENER_WINDOWS:
+        raise ValueError("Unsupported market interval")
+    if scr is None:
+        return {"state": "unavailable", "window": window, "total": 0,
+                "priced": 0, "with_change": 0, "rows": [],
+                "updated_at": None, "minimum_turnover_rub": None,
+                "message": "Скринер доступен только в основном процессе StockBot."}
+
+    def safe_number(value):
+        try:
+            v = float(value)
+        except (ValueError, TypeError, OverflowError):
+            return None
+        return v if math.isfinite(v) else None
+
+    # Background refresher replaces the dictionary atomically.
+    current = list(scr.secs.values())
+    rows = []
+    for sec in current:
+        price = safe_number(sec.last) if sec.last_ts else None
+        if price is not None and price <= 0:
+            price = None
+        change = safe_number(sec.change(window)) if price is not None else None
+        ts = safe_number(sec.last_ts)
+        vol = safe_number(sec.vol_ratio())
+        rows.append({
+            "ticker": str(sec.ticker),
+            "name": str(sec.name),
+            "sector": str(sec.sector or ""),
+            "price": price,
+            "change_pct": round(change, 3) if change is not None else None,
+            "turnover_rub": safe_number(sec.turnover),
+            "volume_ratio": round(vol, 2) if vol is not None else None,
+            "lot": int(sec.lot),
+            "decimals": int(sec.decimals),
+            "price_at": datetime.fromtimestamp(ts, MSK).isoformat() if ts else None,
+        })
+    rows.sort(key=lambda x: x["ticker"])
+    updated = scr.updated.isoformat() if scr.updated else None
+    return {"state": "ready" if rows else "warming",
+            "window": window, "total": len(rows),
+            "priced": sum(r["price"] is not None for r in rows),
+            "with_change": sum(r["change_pct"] is not None for r in rows),
+            "rows": rows, "updated_at": updated,
+            "minimum_turnover_rub": 50000000,
+            "message": ("Скринер загружается. Обнови страницу через минуту."
+                        if not rows else None)}
+
+
+async def api_market(request: web.Request) -> web.Response:
+    window = request.query.get("window", "1d")
+    if window not in SCREENER_WINDOWS:
+        raise web.HTTPBadRequest(text="Неизвестный период скринера")
+    result = _screener_market_snapshot(request.app["screener"], window)
+    return web.json_response(result)
+
+
 async def api_quotes(request: web.Request) -> web.Response:
     now = time.time()
     cached = request.app["quotes_cache"]
@@ -309,7 +375,8 @@ async def signal_details_js(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "signal-details.js")
 
 
-def create_app(bot_token: str | None = None, journal_path: str | None = None) -> web.Application:
+def create_app(bot_token: str | None = None, journal_path: str | None = None,
+               screener=None) -> web.Application:
     token = bot_token or os.getenv("WEBAPP_BOT_TOKEN") or os.getenv("BOT_TOKEN", "")
     if not token:
         raise RuntimeError("WEBAPP_BOT_TOKEN or BOT_TOKEN is required")
@@ -318,6 +385,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app["bot_token"] = token
     app["allowed_ids"] = {int(x) for x in os.getenv("OWNER_ID", "").replace(";", ",").split(",")
                           if x.strip().isdigit()}
+    app["screener"] = screener
     app["journal_path"] = root
     app["diary_path"] = root.parent / "miniapp_diary.sqlite3"
     diary.initialize(app["diary_path"])
@@ -331,6 +399,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/signals/{idea_id:[A-Za-z0-9_-]+}", api_signal_detail)
     app.router.add_get("/api/quotes", api_quotes)
+    app.router.add_get("/api/market", api_market)
     app.router.add_get("/api/diary", api_diary_list)
     app.router.add_post("/api/diary", api_diary_create)
     app.router.add_post("/api/diary/sync", api_diary_sync)
