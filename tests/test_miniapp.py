@@ -6,10 +6,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 from urllib.parse import urlencode
 
-from aiohttp.test_utils import AioHTTPTestCase, unittest_run_loop
+from aiohttp.test_utils import AioHTTPTestCase
 
 from miniapp.server import create_app, verify_init_data, _mine, _edge
 
@@ -31,7 +30,7 @@ def signed_data(uid: int = 123, timestamp: int | None = None) -> str:
 
 class TelegramAuthTests(unittest.TestCase):
     def test_valid_signed_init_data(self):
-        self.assertEqual(verify_init_data(signed_data()), 123)
+        self.assertEqual(verify_init_data(signed_data(), TOKEN), 123)
 
     def test_bad_signature_rejected(self):
         with self.assertRaises(ValueError):
