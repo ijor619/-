@@ -32,7 +32,9 @@ Verify return code: 19 (self-signed certificate in certificate chain)
         self.assertNotIn("curl", args)
 
     async def test_valid_certificate_and_missing_openssl(self):
-        writer = AsyncMock()
+        from unittest.mock import Mock
+        writer = Mock()
+        writer.wait_closed = AsyncMock()
         with patch("ssl_diagnostics.asyncio.open_connection", new_callable=AsyncMock,
                    return_value=(object(), writer)), \
              patch("ssl_diagnostics._run_openssl", new_callable=AsyncMock,
@@ -43,7 +45,7 @@ Verify return code: 19 (self-signed certificate in certificate chain)
         writer.close.assert_called_once()
 
     def test_sanitizes_html_and_controls(self):
-        self.assertEqual(diag._safe("<secret>\\n", 50), "&lt;secret&gt;")
+        self.assertEqual(diag._safe("<secret>\n", 50), "&lt;secret&gt;")
 
 
 if __name__ == "__main__":
