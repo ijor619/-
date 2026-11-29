@@ -371,6 +371,10 @@ async def time_utils_js(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "time-utils.js")
 
 
+async def market_js(request: web.Request) -> web.Response:
+    return web.FileResponse(HERE / "market.js")
+
+
 async def signal_details_js(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "signal-details.js")
 
@@ -395,6 +399,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None,
     app.router.add_get("/app.js", app_js)
     app.router.add_get("/diary.js", diary_js)
     app.router.add_get("/time-utils.js", time_utils_js)
+    app.router.add_get("/market.js", market_js)
     app.router.add_get("/signal-details.js", signal_details_js)
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/signals/{idea_id:[A-Za-z0-9_-]+}", api_signal_detail)
