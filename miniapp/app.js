@@ -20,7 +20,7 @@ async function get(path){
 function renderQuotes(rows){
  const html=rows.map(x=>!x.error?'<div class="row"><div><div class="ticker">'+safe(x.ticker)+'</div><div class="small">'+safe(x.name)+'</div></div><div><div class="value">'+num(x.price,' ₽')+'</div><div class="pct '+(x.change_pct>=0?'good':'danger')+'">'+signed(x.change_pct)+num(x.change_pct,'%')+'</div><div class="small">'+(x.trading?'Свежая сделка':'Нет свежих сделок')+' · '+safe(x.as_of?.replace('T',' ').slice(0,16)||'—')+'</div></div></div>':'<div class="row"><strong>'+safe(x.ticker)+'</strong><span class="muted">'+safe(x.error)+'</span></div>').join('');
  $('homequotes').innerHTML=html||'<div class="empty">Котировок пока нет</div>';
- $('marketquotes').innerHTML=html||'<div class="empty">Котировок пока нет</div>';
+
 }
 function ideaCard(x){
  const pct=x.status==='target'||x.status==='protected'?'up':x.status==='stop'?'down':'';
@@ -55,7 +55,7 @@ document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));
  document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===button.dataset.tab));
 }));
-$('refresh').addEventListener('click',loadQuotes);
+
 if(!initData){gate('Открой Mini App кнопкой внутри Telegram. В обычном браузере личные данные недоступны.');}
 else{loadDashboard();loadQuotes();document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadDashboard();loadQuotes();}});}
 })();
