@@ -10,6 +10,7 @@ on:
       - "bot.py"
       - "miniapp/**"
       - "tests/test_miniapp.py"
+      - "tests/test_trade_diary.py"
       - "edge_research.py"
       - "tests/test_edge_research.py"
       - "ssl_diagnostics.py"
