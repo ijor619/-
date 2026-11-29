@@ -73,7 +73,7 @@ async def api_guard(request: web.Request, handler):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' https://telegram.org; "
-        "style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
         "frame-ancestors https://web.telegram.org https://*.telegram.org")
     return response
 
@@ -178,6 +178,10 @@ async def index(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "index.html")
 
 
+async def app_js(request: web.Request) -> web.Response:
+    return web.FileResponse(HERE / "app.js")
+
+
 def create_app(bot_token: str | None = None, journal_path: str | None = None) -> web.Application:
     token = bot_token or os.getenv("WEBAPP_BOT_TOKEN") or os.getenv("BOT_TOKEN", "")
     if not token:
@@ -189,6 +193,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app["quotes_cache"] = None
     app["quote_lock"] = asyncio.Lock()
     app.router.add_get("/", index)
+    app.router.add_get("/app.js", app_js)
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/quotes", api_quotes)
     return app
