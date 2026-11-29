@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090f1d"><title>StockBot Terminal</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#090f1d;--panel:#131d30;--panel2:#1a2841;--line:#263752;--muted:#91a4c3;--blue:#618cff;--good:#43d5a0;--bad:#fa7b8b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eaf1ff;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px}
+main{width:min(100%,560px);margin:auto;padding:21px 17px 106px}.top{display:flex;align-items:center;gap:12px;padding:8px 0 23px}.logo{width:44px;height:44px;display:grid;place-items:center;background:linear-gradient(140deg,#4168ed,#1e42a2);border-radius:14px;font-size:25px}.brand{font-weight:800;font-size:19px;letter-spacing:-.4px}.sub{color:var(--muted);font-size:11px;margin-top:3px}.mode{font-size:10px;border:1px solid #305d64;background:#112a30;color:#7fe4cf;padding:7px 9px;border-radius:20px;margin-left:auto;white-space:nowrap}
+.notice{border:1px solid #4d3d2c;background:#211e20;border-radius:13px;padding:12px;color:#edc894;font-size:12px;line-height:1.55;margin-bottom:15px}
+.panel{padding:18px;border-radius:18px;background:var(--panel);border:1px solid #1e2d49;margin-bottom:14px}
+.eyebrow{font-size:11px;color:var(--muted);letter-spacing:.3px}.big{font-size:34px;font-weight:800;letter-spacing:-1px;margin:6px 0 2px}.danger{color:var(--bad)}.good{color:var(--good)}.muted{color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.rows>.row{padding:13px 0;border-bottom:1px solid var(--line)}.rows>.row:last-child{border:0}.ticker{font-weight:800;font-size:15px}.small{font-size:11px;color:var(--muted);margin-top:5px}.value{text-align:right;font-size:15px;font-weight:700}.pct{font-size:12px;margin-top:5px}
+h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border-radius:8px;background:var(--panel2);color:#b4c5e1}.chip.up{background:#0b3731;color:var(--good)}.chip.down{background:#39202e;color:var(--bad)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:11px}.cards .panel{margin-bottom:0}.metric{font-size:23px;font-weight:800;margin:7px 0}.divider{height:1px;background:var(--line);margin:14px 0}
+.list-card{padding:14px 16px}.list-card+.list-card{margin-top:10px}.idea-title{display:flex;align-items:center;gap:7px}.idea-name{font-weight:750}.idea-prices{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:13px;font-size:12px}.idea-prices strong{display:block;color:#eaf1ff;margin-top:5px}
+.action{background:#263b60;border:0;border-radius:12px;padding:10px 12px;color:white;font:inherit;font-weight:650;cursor:pointer}
+.tabs{position:fixed;bottom:0;left:0;right:0;padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:#0e1728;border-top:1px solid #273653;display:flex;justify-content:space-around;z-index:5}
+.tab{border:0;background:none;color:var(--muted);font:inherit;font-size:11px;text-align:center;padding:5px 12px;cursor:pointer}.tab span{display:block;font-size:21px;margin-bottom:5px}.tab.active{color:#8eafff}
+.screen{display:none}.screen.active{display:block}.empty{padding:22px;text-align:center;color:var(--muted);line-height:1.65}.status{border-radius:8px;background:#1f2c42;color:#b8c5d9;padding:5px 8px;font-size:10px}.status.warn{color:#ffcb84;background:#3a2a27}
+.reloading{opacity:.55}button:focus-visible{outline:2px solid #8eafff}
+</style></head>
+<body>
+<main>
+<header class="top"><div class="logo">▥</div><div><div class="brand">StockBot Terminal</div><div class="sub">MOEX · стратегия · аналитика</div></div><div class="mode">● READ ONLY</div></header>
+<div id="gate" class="notice" hidden></div>
+<section id="home" class="screen active">
+  <div class="notice">Исследовательский режим: реальные заявки не отправляются. Результаты симуляции не гарантируют доходность.</div>
+  <div class="panel"><div class="row"><span class="eyebrow">Исторический результат после комиссии</span><span id="age" class="chip">—</span></div><div id="net" class="big">—</div><div class="small">R — единица риска, не рубли и не процент портфеля</div><div class="divider"></div>
+  <div class="row"><div><div class="eyebrow">Profit Factor</div><div id="pf" class="metric">—</div></div><div><div class="eyebrow">Завершённых входов</div><div id="cnt" class="metric">—</div></div></div></div>
+  <h2>Котировки <span class="chip">MOEX · могут задерживаться</span></h2>
+  <div class="panel rows" id="homequotes"><div class="empty">Загружаем рынок…</div></div>
+  <h2>Последние идеи</h2><div id="homeideas" class="empty">Загрузка…</div>
+</section>
+<section id="market" class="screen">
+  <div class="row"><h2>Мои бумаги</h2><button class="action" id="refresh">↻ Обновить</button></div>
+  <div class="notice">Время последней сделки показывается для каждой бумаги отдельно. В выходные цены могут оставаться со времени закрытия торгов.</div>
+  <div class="panel rows" id="marketquotes"><div class="empty">Загрузка котировок…</div></div>
+</section>
+<section id="signals" class="screen"><div class="row"><h2>Последние торговые идеи</h2><span class="chip">Без реальных заявок</span></div><div id="idealist" class="empty">Загрузка…</div></section>
+<section id="research" class="screen">
+  <h2>Торговое преимущество</h2><div class="notice">Старая история — только для исследования. Для решения о торговле нужна независимая прибыльная серия с учётом исполнения и издержек.</div>
+  <div class="panel"><div class="eyebrow">Исторический итог</div><div id="rnet" class="big">—</div><div class="cards" style="margin-top:12px"><div><div class="eyebrow">PF после комиссии</div><div class="metric" id="rpf">—</div></div><div><div class="eyebrow">Средний результат</div><div class="metric" id="ravg">—</div></div></div></div>
+  <div class="panel"><div class="eyebrow">Независимая выборка · после старта наблюдения</div><div id="fcount" class="big">—</div><div class="small" id="fstart">Период ещё не зафиксирован командой /edge 180</div><div class="divider"></div><div class="row"><span>Результат</span><strong id="fnet">—</strong></div><div class="row" style="margin-top:12px"><span>Profit Factor</span><strong id="fpf">—</strong></div></div>
+  <div class="notice">До независимой проверки стратегия считается непригодной к реальной торговле. Ни одна кнопка Mini App не размещает ордера.</div>
+</section>
+</main>
+<nav class="tabs" aria-label="Разделы"><button class="tab active" data-tab="home"><span>⌂</span>Обзор</button><button class="tab" data-tab="market"><span>▤</span>Рынок</button><button class="tab" data-tab="signals"><span>ϟ</span>Сигналы</button><button class="tab" data-tab="research"><span>◫</span>Аналитика</button></nav>
+<script>
+(()=>{'use strict';
+const webapp=window.Telegram?.WebApp;
+webapp?.ready();webapp?.expand();webapp?.setHeaderColor?.('#090f1d');webapp?.setBackgroundColor?.('#090f1d');
+const $=id=>document.getElementById(id);
+const formatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(n,suf='')=>Number.isFinite(Number(n))?formatter.format(Number(n))+suf:'—';
+const signed=n=>Number(n)>0?'+':'';
+const direction=v=>Number(v)>0?'Лонг':'Шорт';
+const name={absorption:'Поглощение у уровня',breakout:'Принятый пробой',false_breakout:'Ложный пробой',pullback:'Откат по тренду'};
+const stateLabel={target:'Цель',stop:'Стоп',protected:'Фиксация',expired:'По времени / истекла',cancelled:'Отмена',active:'Активна',prepared:'Подготовка'};
+const initData=webapp?.initData||'';
+function gate(message){$('gate').hidden=false;$('gate').textContent=message;}
+async function get(path){
+ const r=await fetch(path,{headers:{'X-Telegram-Init-Data':initData},cache:'no-store'});
+ if(!r.ok)throw Error(r.status===401?'Авторизация не пройдена. Открой приложение из Telegram.':'Сервис временно недоступен ('+r.status+').');
+ return r.json();
+}
+function renderQuotes(rows){
+ const html=rows.map(x=>!x.error?'<div class="row"><div><div class="ticker">'+safe(x.ticker)+'</div><div class="small">'+safe(x.name)+'</div></div><div><div class="value">'+num(x.price,' ₽')+'</div><div class="pct '+(x.change_pct>=0?'good':'danger')+'">'+signed(x.change_pct)+num(x.change_pct,'%')+'</div><div class="small">'+(x.trading?'Свежая сделка':'Нет свежих сделок')+' · '+safe(x.as_of?.replace('T',' ').slice(0,16)||'—')+'</div></div></div>':'<div class="row"><strong>'+safe(x.ticker)+'</strong><span class="muted">'+safe(x.error)+'</span></div>').join('');
+ $('homequotes').innerHTML=html||'<div class="empty">Котировок пока нет</div>';
+ $('marketquotes').innerHTML=html||'<div class="empty">Котировок пока нет</div>';
+}
+function ideaCard(x){
+ const pct=x.status==='target'||x.status==='protected'?'up':x.status==='stop'?'down':'';
+ const result=x.status==='target'||x.status==='stop'||x.status==='protected'||x.status==='expired';
+ return '<article class="panel list-card"><div class="row"><div class="idea-title"><span class="idea-name">'+safe(x.ticker)+'</span><span class="chip">'+direction(x.direction)+'</span></div><span class="chip '+pct+'">'+safe(stateLabel[x.status]||x.status)+'</span></div>'+
+ '<div class="small">'+safe(name[x.setup]||x.setup)+' · оценка '+safe(x.confidence)+'/100 · '+new Date(x.created_ts*1000).toLocaleDateString('ru-RU')+'</div>'+
+ '<div class="idea-prices"><div><span class="muted">Вход</span><strong>'+num(x.entry)+'</strong></div><div><span class="muted">Стоп</span><strong>'+num(x.stop)+'</strong></div><div><span class="muted">Цель</span><strong>'+num(x.target)+'</strong></div></div>'+
+ (result?'<div class="divider"></div><div class="row"><span class="small">Результат моделирования</span><strong class="'+(x.result_r>=0?'good':'danger')+'">'+signed(x.result_r)+num(x.result_r,'R')+'</strong></div>':'')+'</article>';
+}
+function renderDashboard(d){
+ const e=d.edge||{};
+ $('net').textContent=signed(e.net_r)+num(e.net_r,'R');
+ $('net').className='big '+(e.net_r>=0?'good':'danger');
+ $('rnet').textContent=signed(e.net_r)+num(e.net_r,'R');
+ $('rnet').className=$('net').className;
+ $('pf').textContent=e.pf==null?'—':num(e.pf);
+ $('cnt').textContent=num(e.count);
+ $('rpf').textContent=e.pf==null?'—':num(e.pf);
+ $('ravg').textContent=signed(e.average_r)+num(e.average_r,'R');
+ $('fcount').textContent=num(e.forward_count)+' сделок';
+ $('fstart').textContent=e.forward_start?'Старт: '+new Date(e.forward_start).toLocaleString('ru-RU'):'Старт ещё не зафиксирован. Запусти /edge 180 в боте.';
+ $('fnet').textContent=signed(e.forward_net_r)+num(e.forward_net_r,'R');
+ $('fpf').textContent=e.forward_pf==null?'—':num(e.forward_pf);
+ $('age').textContent='История симуляции';
+ const cards=(d.ideas||[]).map(ideaCard);
+ $('idealist').innerHTML=cards.join('')||'<div class="empty">Ещё нет доступных торговых идей.</div>';
+ $('homeideas').innerHTML=cards.slice(0,3).join('')||'<div class="empty">Идей пока нет.</div>';
+}
+async function loadQuotes(){try{const d=await get('/api/quotes');renderQuotes(d.quotes||[]);}catch(e){gate(e.message);}}
+async function loadDashboard(){try{renderDashboard(await get('/api/dashboard'));}catch(e){gate(e.message);}}
+document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));
+ document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===button.dataset.tab));
+}));
+$('refresh').addEventListener('click',loadQuotes);
+if(!initData){gate('Открой Mini App кнопкой внутри Telegram. В обычном браузере личные данные недоступны.');}
+else{loadDashboard();loadQuotes();document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadDashboard();loadQuotes();}});}
+})();
+</script>
+</body></html>
