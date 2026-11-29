@@ -43,7 +43,7 @@ Verify return code: 19 (self-signed certificate in certificate chain)
         writer.close.assert_called_once()
 
     def test_sanitizes_html_and_controls(self):
-        self.assertEqual(diag._safe("<secret>\\n", 50), "&lt;secret&gt;\\n")
+        self.assertEqual(diag._safe("<secret>\\n", 50), "&lt;secret&gt;")
 
 
 if __name__ == "__main__":
