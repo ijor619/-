@@ -63,7 +63,7 @@ async function load(){
   if(id!==generation)return;
   market=data.rows||[];latest=data;setSectors();
   const status=data.state==="ready"?
-   "Скринер StockBot: "+data.total+" бумаг с оборотом от 50 млн ₽ за торговый день. Не весь листинг MOEX.":
+   "Скринер StockBot: "+data.total+" бумаг с оборотом от "+money(data.minimum_turnover_rub)+" за торговый день. Не весь листинг MOEX.":
    (data.message||"Скринер пока не готов");
   $("market-status").innerHTML='<div class="small">'+escape(status)+'</div>'+
    (data.state==="ready"?'<div class="small market-stale">После перезапуска история 15м–4ч накапливается заново; выходные не обновляют цены.</div>':"");
