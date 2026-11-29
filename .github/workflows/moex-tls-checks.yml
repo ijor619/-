@@ -44,6 +44,7 @@ jobs:
           node --check miniapp/app.js
           node --check miniapp/diary.js
           node --check miniapp/signal-details.js
+          node --check miniapp/market.js
 
   docker-image:
     runs-on: ubuntu-latest
