@@ -54,12 +54,16 @@ async function reload(){
  catch(e){flash(e.message);}
 }
 function field(name){return $("trade-form").elements.namedItem(name);}
-const toDateInput=ts=>{
- if(!ts)return "";
- const d=new Date(Number(ts)*1000);
- const local=new Date(d.getTime()-d.getTimezoneOffset()*60000);
- return local.toISOString().slice(0,16);
-};
+const timeFields=["entry_ts","exit_ts"];
+function fillTime(key,parts){
+ field(key+"_date").value=parts?.date||"";
+ field(key+"_hour").value=parts?.hour||"";
+ field(key+"_minute").value=parts?.minute||"";
+}
+function getTime(key){
+ return window.StockBotTime.fromMskParts(
+  field(key+"_date").value,field(key+"_hour").value,field(key+"_minute").value);
+}
 function edit(id){
  selected=id?trades.find(x=>x.id===id):null;
  $("trade-form").reset();
@@ -67,9 +71,10 @@ function edit(id){
  const values=selected||{ticker:"",direction:1,mode:"paper",status:"draft",quantity:0,entry_price:0,exit_price:0,stop_price:0,target_price:0,fee_override_rub:null,notes:""};
  for(const [key,v] of Object.entries(values)){
   const input=field(key);if(!input)continue;
-  if(key.endsWith("_ts"))input.value=toDateInput(v);
+  if(key.endsWith("_ts"))fillTime(key,window.StockBotTime.toMskParts(v));
   else input.value=v==null?"":v;
  }
+ for(const key of timeFields){if(!selected)fillTime(key,null);}
  $("editor-error").hidden=true;
  $("show-trade-history").hidden=!selected;
  $("trade-history").textContent="";
@@ -84,11 +89,21 @@ function savePayload(){
   if(n==="quantity"||n==="direction")payload[n]=Number(v);
   else if(["entry_price","exit_price","stop_price","target_price"].includes(n))payload[n]=Number(v||0);
   else if(n==="fee_override_rub")payload[n]=v===""?null:Number(v);
-  else if(n.endsWith("_ts"))payload[n]=v?Math.floor(new Date(v).getTime()/1000):null;
+  else if(n.endsWith("_ts"))payload[n]=getTime(n);
   else payload[n]=v;
  }
  return payload;
 }
+document.querySelectorAll("[data-time]").forEach(button=>button.addEventListener("click",()=>{
+ const key=button.dataset.time;
+ try{
+  if(button.dataset.clear){fillTime(key,null);return;}
+  if(button.dataset.now){fillTime(key,window.StockBotTime.toMskParts(Math.floor(Date.now()/1000)));return;}
+  const values=window.StockBotTime.shiftMinutes(field(key+"_date").value,
+   field(key+"_hour").value,field(key+"_minute").value,Number(button.dataset.shift));
+  fillTime(key,values);
+ }catch(e){$("editor-error").hidden=false;$("editor-error").textContent=e.message;}
+}));
 $("new-trade").addEventListener("click",()=>edit(null));
 $("editor-close").addEventListener("click",()=>{$("trade-form").hidden=true;});
 $("reload-trades").addEventListener("click",reload);
