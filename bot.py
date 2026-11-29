@@ -2049,9 +2049,9 @@ def main() -> None:
                 web_runner = web.AppRunner(miniapp, access_log=None)
                 await web_runner.setup()
                 site = web.TCPSite(web_runner, host="0.0.0.0",
-                                   port=int(os.getenv("PORT", "8000")))
+                                   port=int(os.getenv("PORT", "3000")))
                 await site.start()
-                log.info("StockBot Terminal HTTP listening on port %s", os.getenv("PORT", "8000"))
+                log.info("StockBot Terminal HTTP listening on port %s", os.getenv("PORT", "3000"))
             await dp.start_polling(bot, store=store, sess=session, tk=tk,
                                    journal=journal, newsmon=newsmon, cstore=cstore, flow=flow,
                                    idea_journal=idea_journal, bounce_journal=bounce_journal,
