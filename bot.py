@@ -24,7 +24,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import (BotCommand, BotCommandScopeAllPrivateChats,
                            BotCommandScopeDefault, BufferedInputFile,
                            CallbackQuery, InputMediaPhoto, KeyboardButton, Message,
-                           ReplyKeyboardMarkup)
+                           ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo)
 
 import charts
 import bounce as bnc
@@ -314,6 +314,20 @@ async def cmd_start(m: Message, store: Store) -> None:
 async def cmd_help(m: Message, store: Store) -> None:
     await m.answer(_help_text(store, m.from_user.id),
                    reply_markup=main_kb(store.get(m.from_user.id).watchlist))
+
+
+@router.message(Command("terminal"))
+async def cmd_terminal(m: Message) -> None:
+    """Open read-only Telegram Mini App when an HTTPS URL is configured."""
+    url = os.getenv("MINIAPP_URL", "").strip()
+    if not url.startswith("https://") or not re.fullmatch(r"https://[^\\s]+", url):
+        await m.answer("Терминал пока не опубликован. Нужен HTTPS-адрес MINIAPP_URL.")
+        return
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="📊 Открыть StockBot Terminal", web_app=WebAppInfo(url=url))
+    ]])
+    await m.answer("📊 <b>StockBot Terminal</b> · рынок, идеи и аналитика. Только чтение.",
+                   reply_markup=keyboard)
 
 
 @router.message(Command("version"))
@@ -1772,6 +1786,7 @@ BOT_COMMANDS = [
     ("version", "Номер запущенной сборки"),
     ("diag", "Диагностика версии и источников"),
     ("edge", "Проверка торгового преимущества — /edge 180"),
+    ("terminal", "Открыть StockBot Terminal (Mini App)"),
     ("sslcheck", "Проверка TLS Мосбиржи (OWNER_ID)"),
     ("list", "Мои бумаги и цены"),
     ("screener", "Скринер: что двигается — /screener 15m|vol"),
