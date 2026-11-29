@@ -90,9 +90,38 @@ class MiniAppApiTests(AioHTTPTestCase):
         self.assertNotIn("secret", json.dumps(data))
         self.assertNotIn("chat_id", json.dumps(data))
         self.assertFalse(data["trading_enabled"])
-        self.assertEqual(data["mode"], "read-only")
+        self.assertEqual(data["mode"], "paper-and-manual-journal")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual((await self.client.post("/api/orders", headers={"X-Telegram-Init-Data": signed_data()})).status, 404)
+
+    async def test_diary_endpoints_require_signed_auth_and_enforce_user_isolation(self):
+        anon = await self.client.get("/api/diary")
+        self.assertEqual(anon.status, 401)
+        owner = {"X-Telegram-Init-Data": signed_data(uid=123)}
+        other = {"X-Telegram-Init-Data": signed_data(uid=999)}
+        created = await self.client.post("/api/diary", headers=owner,
+                                         json={"ticker": "RUAL", "mode": "paper"})
+        self.assertEqual(created.status, 201)
+        trade = await created.json()
+        self.assertEqual(trade["revision"], 1)
+        outsider = await self.client.get("/api/diary", headers=other)
+        self.assertEqual((await outsider.json())["trades"], [])
+        blocked = await self.client.patch("/api/diary/" + str(trade["id"]),
+            headers=other, json={"notes": "tamper", "revision": 1})
+        self.assertEqual(blocked.status, 404)
+        edit = await self.client.patch("/api/diary/" + str(trade["id"]),
+            headers=owner, json={"notes": "new", "revision": 1})
+        self.assertEqual(edit.status, 200)
+        self.assertEqual((await edit.json())["revision"], 2)
+        conflict = await self.client.patch("/api/diary/" + str(trade["id"]),
+            headers=owner, json={"notes": "stale", "revision": 1})
+        self.assertEqual(conflict.status, 409)
+        history = await self.client.get("/api/diary/" + str(trade["id"]) + "/history",
+                                        headers=owner)
+        self.assertEqual(len((await history.json())["events"]), 2)
+        denied_history = await self.client.get(
+            "/api/diary/" + str(trade["id"]) + "/history", headers=other)
+        self.assertEqual(denied_history.status, 404)
 
     async def test_home_and_js_serve_without_secret(self):
         response = await self.client.get("/")
@@ -101,6 +130,9 @@ class MiniAppApiTests(AioHTTPTestCase):
         script = await self.client.get("/app.js")
         self.assertEqual(script.status, 200)
         self.assertNotIn(TOKEN, await script.text())
+        diary_script = await self.client.get("/diary.js")
+        self.assertEqual(diary_script.status, 200)
+        self.assertNotIn(TOKEN, await diary_script.text())
 
 
 if __name__ == "__main__":
