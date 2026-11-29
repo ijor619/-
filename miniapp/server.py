@@ -1,0 +1,200 @@
+"""Read-only, separately deployed Telegram Mini App API for StockBot.
+
+Start: python -m miniapp.server
+Place behind HTTPS reverse proxy. No account/order/trading endpoints exist.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import os
+import time
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from urllib.parse import parse_qsl
+
+from aiohttp import web, ClientSession, ClientTimeout
+
+import moex
+
+log = logging.getLogger(__name__)
+HERE = Path(__file__).resolve().parent
+MSK = timezone(timedelta(hours=3))
+TICKERS = ("PLZL", "RUAL", "YDEX", "OZON", "LKOH")
+MAX_AUTH_AGE_SEC = 86400
+MAX_INIT_DATA_LENGTH = 8192
+MAX_JOURNAL_BYTES = 16 * 1024 * 1024
+
+
+def verify_init_data(raw: str, token: str, now: int | None = None) -> int:
+    """Verify Telegram Mini Apps initData HMAC, freshness and user ID."""
+    if not raw or len(raw) > MAX_INIT_DATA_LENGTH or not token:
+        raise ValueError("missing Telegram authentication")
+    pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("duplicate auth parameter")
+        data[key] = value
+    received = data.pop("hash", "")
+    if len(received) != 64:
+        raise ValueError("missing auth hash")
+    check = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(received.lower(), expected):
+        raise ValueError("invalid Telegram authentication")
+    try:
+        timestamp = int(data["auth_date"])
+        user = json.loads(data["user"])
+        user_id = int(user["id"])
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        raise ValueError("invalid user identity") from None
+    clock = int(time.time()) if now is None else now
+    if timestamp > clock + 60 or clock - timestamp > MAX_AUTH_AGE_SEC or user_id <= 0:
+        raise ValueError("expired Telegram authentication")
+    return user_id
+
+
+@web.middleware
+async def api_guard(request: web.Request, handler):
+    if request.path.startswith("/api/"):
+        raw = request.headers.get("X-Telegram-Init-Data", "")
+        try:
+            request["uid"] = verify_init_data(raw, request.app["bot_token"])
+        except ValueError:
+            raise web.HTTPUnauthorized(text="Open StockBot Terminal through Telegram")
+    response = await handler(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' https://telegram.org; "
+        "style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+        "frame-ancestors https://web.telegram.org https://*.telegram.org")
+    return response
+
+
+def _journal(path: Path) -> list[dict]:
+    try:
+        if path.stat().st_size > MAX_JOURNAL_BYTES:
+            raise ValueError("journal exceeds size limit")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data.get("ideas", []) if data.get("version") == 1 else []
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        log.exception("Mini App journal unavailable")
+        return []
+
+
+def _mine(rows: list[dict], uid: int) -> list[dict]:
+    return [x for x in rows if any(d.get("uid") == uid for d in x.get("deliveries", []))]
+
+
+def _pf(vals: list[float]) -> float | None:
+    pos = sum(r for r in vals if r > 0)
+    neg = -sum(r for r in vals if r < 0)
+    return round(pos / neg, 2) if neg else None
+
+
+def _edge(rows: list[dict], data_dir: Path) -> dict:
+    finished = [x for x in rows if x.get("trigger_ts", 0) > 0
+                and x.get("status") in ("target", "stop", "protected", "expired")
+                and isinstance(x.get("realized_r"), (int, float))]
+    amounts = [float(x["realized_r"]) for x in finished]
+    start = None
+    try:
+        meta = json.loads((data_dir / "edge_forward_start.json").read_text(encoding="utf-8"))
+        start = float(meta["start_ts"])
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    fresh = [x for x in finished if start and x.get("created_ts", 0) >= start]
+    fresh_r = [float(x["realized_r"]) for x in fresh]
+    return {"count": len(finished), "net_r": round(sum(amounts), 2),
+            "average_r": round(sum(amounts) / len(amounts), 3) if amounts else 0,
+            "pf": _pf(amounts), "wins": sum(r >= .01 for r in amounts),
+            "losses": sum(r <= -.01 for r in amounts),
+            "forward_start": datetime.fromtimestamp(start, MSK).isoformat() if start else None,
+            "forward_count": len(fresh), "forward_net_r": round(sum(fresh_r), 2),
+            "forward_pf": _pf(fresh_r), "ready": False}
+
+
+async def api_dashboard(request: web.Request) -> web.Response:
+    uid = request["uid"]
+    journal = _mine(_journal(request.app["journal_path"]), uid)
+    latest = sorted(journal, key=lambda x: x.get("created_ts", 0), reverse=True)[:30]
+    ideas = []
+    for x in latest:
+        ideas.append({"id": str(x.get("id", ""))[:32],
+                      "ticker": str(x.get("ticker", ""))[:12],
+                      "direction": int(x.get("direction", 0)),
+                      "setup": str(x.get("setup", ""))[:32],
+                      "status": str(x.get("status", ""))[:24],
+                      "confidence": int(x.get("confidence", 0)),
+                      "entry": round(float(x.get("trigger", 0)), 4),
+                      "stop": round(float(x.get("stop", 0)), 4),
+                      "target": round(float(x.get("target1", 0)), 4),
+                      "result_r": round(float(x.get("realized_r", 0)), 3),
+                      "created_ts": int(x.get("created_ts", 0))})
+    return web.json_response({"as_of": datetime.now(MSK).isoformat(),
+                              "user_id": uid, "edge": _edge(journal, request.app["journal_path"].parent),
+                              "ideas": ideas, "mode": "read-only", "trading_enabled": False})
+
+
+async def api_quotes(request: web.Request) -> web.Response:
+    now = time.time()
+    cached = request.app["quotes_cache"]
+    if cached and now - cached["cached_at"] < 90:
+        return web.json_response(cached["payload"])
+    async with request.app["quote_lock"]:
+        cached = request.app["quotes_cache"]
+        if cached and now - cached["cached_at"] < 90:
+            return web.json_response(cached["payload"])
+        async def one(session, ticker):
+            info = await moex.get_security_info(session, ticker)
+            if info is None:
+                return {"ticker": ticker, "error": "Нет справочной информации"}
+            quote = await moex.get_quote(session, info)
+            if quote is None:
+                return {"ticker": ticker, "error": "Нет котировок"}
+            return {"ticker": ticker, "name": info.name, "price": quote.price,
+                    "change_pct": round(quote.change_pct, 2), "trading": quote.trading,
+                    "as_of": quote.as_of.isoformat(), "source": quote.source}
+        async with ClientSession(timeout=ClientTimeout(total=45)) as session:
+            result = await asyncio.gather(*(one(session, t) for t in TICKERS),
+                                          return_exceptions=True)
+        items = [r if isinstance(r, dict) else
+                 {"ticker": t, "error": "Источник временно недоступен"}
+                 for t, r in zip(TICKERS, result)]
+        payload = {"quotes": items, "source": "MOEX ISS", "realtime": False,
+                   "as_of": datetime.now(MSK).isoformat()}
+        request.app["quotes_cache"] = {"payload": payload, "cached_at": now}
+        return web.json_response(payload)
+
+
+async def index(request: web.Request) -> web.Response:
+    return web.FileResponse(HERE / "index.html")
+
+
+def create_app(bot_token: str | None = None, journal_path: str | None = None) -> web.Application:
+    token = bot_token or os.getenv("WEBAPP_BOT_TOKEN") or os.getenv("BOT_TOKEN", "")
+    if not token:
+        raise RuntimeError("WEBAPP_BOT_TOKEN or BOT_TOKEN is required")
+    root = Path(journal_path or (Path(os.getenv("DATA_FILE", "data/users.json")).parent / "ideas.json"))
+    app = web.Application(middlewares=[api_guard], client_max_size=16 * 1024)
+    app["bot_token"] = token
+    app["journal_path"] = root
+    app["quotes_cache"] = None
+    app["quote_lock"] = asyncio.Lock()
+    app.router.add_get("/", index)
+    app.router.add_get("/api/dashboard", api_dashboard)
+    app.router.add_get("/api/quotes", api_quotes)
+    return app
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    web.run_app(create_app(), host=os.getenv("MINIAPP_HOST", "127.0.0.1"),
+                port=int(os.getenv("MINIAPP_PORT", "8088")))
