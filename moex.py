@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import ssl
+from functools import lru_cache
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -24,6 +27,22 @@ from config import MOEX_BASE, MOEX_BOARDS, FRESHNESS_MIN
 from formatting import esc, fmt_price
 
 log = logging.getLogger(__name__)
+
+@lru_cache(maxsize=1)
+def _moex_ssl_context() -> ssl.SSLContext | None:
+    """Optional trusted CA supplied by the host; never disable verification.
+
+    Normally aiohttp uses the OS trust store. When an operator supplies
+    MOEX_CA_BUNDLE (PEM file), add those trusted roots to the OS roots.
+    Do not put an unverified certificate from the network into this file.
+    """
+    bundle = os.getenv("MOEX_CA_BUNDLE", "").strip()
+    if not bundle:
+        return None
+    ctx = ssl.create_default_context()
+    ctx.load_verify_locations(cafile=bundle)
+    log.info("MOEX TLS: using system CA roots plus MOEX_CA_BUNDLE")
+    return ctx
 
 MSK = timezone(timedelta(hours=3))
 
@@ -79,11 +98,20 @@ async def _get(session: aiohttp.ClientSession, path: str,
                retries: int = 3) -> dict:
     """GET с ретраями: ISS API из-за TLS-сбоев иногда отвечает ошибкой."""
     last: Optional[Exception] = None
+    ssl_context = _moex_ssl_context()
     for attempt in range(retries):
         try:
-            async with session.get(MOEX_BASE + path, params=params) as r:
+            # None preserves aiohttp defaults (verified TLS); a custom context
+            # adds trusted CA roots without weakening hostname validation.
+            async with session.get(MOEX_BASE + path, params=params, ssl=ssl_context) as r:
                 r.raise_for_status()
                 return await r.json()
+        except aiohttp.ClientConnectorCertificateError as e:
+            # A certificate error is not transient; repeating it floods logs.
+            log.error("MOEX TLS certificate verification failed for %s: %s. "
+                      "Check Bothost TLS inspection / root CA chain; "
+                      "MOEX_CA_BUNDLE may point to a verified PEM CA.", MOEX_BASE, e)
+            raise
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             last = e
             if attempt < retries - 1:
