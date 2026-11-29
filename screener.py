@@ -28,6 +28,7 @@ from typing import Optional
 
 import aiohttp
 
+from moex import _moex_ssl_context
 from config import MOEX_BASE
 from tinkoff import Instrument, TinkoffClient, q2f
 
@@ -184,7 +185,8 @@ class Screener:
         url = (MOEX_BASE + "/engines/stock/markets/shares/boards/TQBR/securities.json"
                "?iss.meta=off&securities.columns=SECID,SHORTNAME,PREVLEGALCLOSEPRICE,DECIMALS,STATUS"
                "&marketdata.columns=SECID,VALTODAY")
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as r:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=20),
+                               ssl=_moex_ssl_context()) as r:
             r.raise_for_status()
             d = await r.json()
         out: dict[str, dict] = {}

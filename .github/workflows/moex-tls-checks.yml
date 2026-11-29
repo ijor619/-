@@ -5,6 +5,8 @@ on:
     paths:
       - "Dockerfile"
       - "moex.py"
+      - "screener.py"
+      - "tests/test_screener_tls.py"
       - "bot.py"
       - "ssl_diagnostics.py"
       - "tests/test_ssl_diagnostics.py"
