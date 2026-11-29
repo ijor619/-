@@ -68,6 +68,9 @@ class MiniAppApiTests(AioHTTPTestCase):
              "setup": "breakout", "confidence": 80, "created_ts": time.time() - 200,
              "trigger_ts": time.time() - 100, "realized_r": -1.2,
              "stop": 95, "trigger": 100, "target1": 110,
+             "reasons": ["цена у сильного уровня", "покупки превышают продажи"],
+             "cautions": ["проверь суммарный риск"],
+             "level_name": "VWAP", "level": 99.9,
              "deliveries": [{"uid": 123, "chat_id": 555}]},
             {"id": "secret", "ticker": "YDEX", "direction": 1, "status": "target",
              "setup": "breakout", "confidence": 90, "created_ts": time.time() - 100,
@@ -93,6 +96,23 @@ class MiniAppApiTests(AioHTTPTestCase):
         self.assertEqual(data["mode"], "paper-and-manual-journal")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual((await self.client.post("/api/orders", headers={"X-Telegram-Init-Data": signed_data()})).status, 404)
+
+    async def test_signal_breakdown_includes_real_reasons_but_not_private_metadata(self):
+        headers = {"X-Telegram-Init-Data": signed_data(uid=123)}
+        ok = await self.client.get("/api/signals/my1", headers=headers)
+        self.assertEqual(ok.status, 200)
+        data = await ok.json()
+        self.assertEqual(data["reasons"], ["цена у сильного уровня",
+                                           "покупки превышают продажи"])
+        self.assertEqual(data["cautions"], ["проверь суммарный риск"])
+        self.assertEqual(data["level_name"], "VWAP")
+        self.assertTrue(data["model_only"])
+        self.assertNotIn("deliveries", data)
+        self.assertNotIn("chat_id", json.dumps(data))
+        denied = await self.client.get("/api/signals/secret", headers=headers)
+        self.assertEqual(denied.status, 404)
+        anonymous = await self.client.get("/api/signals/my1")
+        self.assertEqual(anonymous.status, 401)
 
     async def test_diary_endpoints_require_signed_auth_and_enforce_user_isolation(self):
         anon = await self.client.get("/api/diary")
@@ -136,6 +156,9 @@ class MiniAppApiTests(AioHTTPTestCase):
         time_script = await self.client.get("/time-utils.js")
         self.assertEqual(time_script.status, 200)
         self.assertIn("fromMskParts", await time_script.text())
+        signal_script = await self.client.get("/signal-details.js")
+        self.assertEqual(signal_script.status, 200)
+        self.assertIn("signal-detail", await signal_script.text())
 
 
 if __name__ == "__main__":
