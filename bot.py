@@ -2045,6 +2045,7 @@ def main() -> None:
                 miniapp = create_app(
                     bot_token=BOT_TOKEN,
                     journal_path=os.path.join(os.path.dirname(DATA_FILE) or ".", "ideas.json"),
+                    screener=scr,
                 )
                 web_runner = web.AppRunner(miniapp, access_log=None)
                 await web_runner.setup()
