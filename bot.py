@@ -35,6 +35,7 @@ import cscalp
 import events as evmod
 import market
 import moex
+import ssl_diagnostics
 import performance as perf
 import tape
 import tinkoff
@@ -115,6 +116,7 @@ HELP = (
     "/dayresult — итог дня: сделки, позиции и идеи\n"
     "/paperstats [30] [SBER] — виртуальные сделки, где нажато «Взял»\n"
     "/diag — версия и состояние источников данных\n"
+    "/sslcheck — проверка TLS-цепочки Мосбиржи (только владелец)\n"
     "/flow on|off — торговые идеи; /flow raw on — диагностические события ленты\n"
     "/stats [7] [TICKER] — точность сигналов за N дней\n"
     "/backtest TICKER — прогнать детекторы по ленте за час\n"
@@ -343,6 +345,23 @@ async def cmd_diag(m: Message, store: Store, flow: FlowMonitor,
     if stream.last_error:
         lines.append(f"Ошибка потока: <code>{esc(stream.last_error[:300])}</code>")
     await m.answer("\n".join(lines))
+
+
+@router.message(Command("sslcheck"))
+async def cmd_sslcheck(m: Message) -> None:
+    """Read-only certificate diagnostics, available only when OWNER_ID is set."""
+    if not _ALLOWED or not m.from_user or m.from_user.id not in _ALLOWED:
+        await m.answer("🔒 /sslcheck доступен только владельцу. Укажите OWNER_ID в Bothost.")
+        return
+    await m.answer("🔍 Проверяю публичные сертификаты iss.moex.com (до 60 секунд)…")
+    try:
+        ssl_context = moex._moex_ssl_context()
+        report = await asyncio.wait_for(
+            ssl_diagnostics.collect_ssl_diagnostics(ssl_context), timeout=55,
+        )
+    except (asyncio.TimeoutError, OSError, ValueError) as exc:
+        report = f"⚠️ Диагностика не завершена: <code>{esc(type(exc).__name__)}</code>"
+    await m.answer(report)
 
 
 @router.message(Command("watch"))
