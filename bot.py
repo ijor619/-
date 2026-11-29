@@ -2035,12 +2035,30 @@ def main() -> None:
         cal_task = asyncio.create_task(cal.run_reminders(bot, store, esc))
         csq = cscalp.CScalpQueue()
         runner = await csq.start() if (cscalp.enabled() and cscalp.HTTP_MODE) else None
+        web_runner = None
         try:
+            # One Telegram polling process + optional HTTP server in the same event loop.
+            # Bothost reverse proxy uses PORT; MINIAPP_ENABLE defaults to OFF.
+            if os.getenv("MINIAPP_ENABLE", "").strip() == "1":
+                from aiohttp import web
+                from miniapp.server import create_app
+                miniapp = create_app(
+                    bot_token=BOT_TOKEN,
+                    journal_path=os.path.join(os.path.dirname(DATA_FILE) or ".", "ideas.json"),
+                )
+                web_runner = web.AppRunner(miniapp, access_log=None)
+                await web_runner.setup()
+                site = web.TCPSite(web_runner, host="0.0.0.0",
+                                   port=int(os.getenv("PORT", "8000")))
+                await site.start()
+                log.info("StockBot Terminal HTTP listening on port %s", os.getenv("PORT", "8000"))
             await dp.start_polling(bot, store=store, sess=session, tk=tk,
                                    journal=journal, newsmon=newsmon, cstore=cstore, flow=flow,
                                    idea_journal=idea_journal, bounce_journal=bounce_journal,
                                    csq=csq, sent=sent, scr=scr, cal=cal)
         finally:
+            if web_runner is not None:
+                await web_runner.cleanup()
             menu_task.cancel()
             cal_task.cancel()
             cstore.save(force=True)
