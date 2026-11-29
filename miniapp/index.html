@@ -19,10 +19,11 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
 .tab{border:0;background:none;color:var(--muted);font:inherit;font-size:11px;text-align:center;padding:5px 12px;cursor:pointer}.tab span{display:block;font-size:21px;margin-bottom:5px}.tab.active{color:#8eafff}
 .screen{display:none}.screen.active{display:block}.empty{padding:22px;text-align:center;color:var(--muted);line-height:1.65}.status{border-radius:8px;background:#1f2c42;color:#b8c5d9;padding:5px 8px;font-size:10px}.status.warn{color:#ffcb84;background:#3a2a27}
 .reloading{opacity:.55}button:focus-visible{outline:2px solid #8eafff}
+.field-select,.edit-form input,.edit-form select,.edit-form textarea{background:#1b2a43;color:#eaf1ff;border:1px solid #354969;border-radius:10px;font:inherit;padding:10px;max-width:100%}.field-select{font-size:12px;width:152px}.edit-form{margin-top:16px}.edit-form[hidden]{display:none}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}.form-grid label,.note-label{display:flex;flex-direction:column;gap:6px;color:#a6bad7;font-size:12px}.note-label{margin-bottom:14px}.primary{background:#345cbb;width:100%;margin-bottom:12px;padding:13px}.diary-entry{margin-bottom:10px}.calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-day{min-height:44px;background:#1a2841;border-radius:8px;padding:4px;text-align:center;font-size:10px}.calendar-day.positive{background:#124035;color:#86f0ce}.calendar-day.negative{background:#482634;color:#ffb1bd}.calendar-caption{margin-top:7px;text-align:center;font-size:11px;color:var(--muted)}
 </style></head>
 <body>
 <main>
-<header class="top"><div class="logo">▥</div><div><div class="brand">StockBot Terminal</div><div class="sub">MOEX · стратегия · аналитика</div></div><div class="mode">● READ ONLY</div></header>
+<header class="top"><div class="logo">▥</div><div><div class="brand">StockBot Terminal</div><div class="sub">MOEX · стратегия · аналитика</div></div><div class="mode">● PAPER / JOURNAL</div></header>
 <div id="gate" class="notice" hidden></div>
 <section id="home" class="screen active">
   <div class="notice">Исследовательский режим: реальные заявки не отправляются. Результаты симуляции не гарантируют доходность.</div>
@@ -38,6 +39,41 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
   <div class="panel rows" id="marketquotes"><div class="empty">Загрузка котировок…</div></div>
 </section>
 <section id="signals" class="screen"><div class="row"><h2>Последние торговые идеи</h2><span class="chip">Без реальных заявок</span></div><div id="idealist" class="empty">Загрузка…</div></section>
+<section id="diary" class="screen">
+  <div class="row"><h2>Дневник сделок</h2><button class="action" id="new-trade">+ Сделка</button></div>
+  <div class="notice">Кнопка «Взял» создаёт только черновик. Реальные исполнения в дневнике вводятся вручную; брокер их здесь не подтверждает.</div>
+  <div class="row" style="margin-bottom:13px"><button class="action" id="sync-trades">↻ Подтянуть «Взял»</button><button class="action" id="reload-trades">Обновить</button></div>
+  <div class="cards" id="diary-summary">
+    <div class="panel"><div class="eyebrow">Виртуальные · итог</div><div class="metric" id="paper-result">—</div><div class="small" id="paper-count">0 закрытых</div></div>
+    <div class="panel"><div class="eyebrow">Ручные реальные · итог</div><div class="metric" id="real-result">—</div><div class="small" id="real-count">0 закрытых</div></div>
+  </div>
+  <h2>Календарь закрытий</h2><div class="panel" id="diary-calendar"><div class="empty">Сделок пока нет</div></div>
+  <div class="row"><h2>Записи</h2><select id="diary-filter" aria-label="Фильтр сделок" class="field-select"><option value="all">Все сделки</option><option value="paper">Виртуальные</option><option value="manual_real">Ручные реальные</option><option value="draft">Черновики</option><option value="open">Открытые</option><option value="closed">Закрытые</option></select></div>
+  <div id="diary-list" class="empty">Загрузка дневника…</div>
+  <form id="trade-form" class="panel edit-form" hidden>
+    <div class="row"><h2 id="editor-title">Новая сделка</h2><button class="action" type="button" id="editor-close">Закрыть</button></div>
+    <div class="notice">Эта форма ведёт личный дневник, а не размещает заявки. Изменения сохраняются в истории.</div>
+    <div class="form-grid">
+      <label>Тикер<input name="ticker" required maxlength="10" placeholder="YDEX" pattern="[A-Za-z][A-Za-z0-9]{0,9}"></label>
+      <label>Направление<select name="direction"><option value="1">Лонг</option><option value="-1">Шорт</option></select></label>
+      <label>Режим<select name="mode"><option value="paper">Виртуальная</option><option value="manual_real">Ручная реальная</option></select></label>
+      <label>Статус<select name="status"><option value="draft">Черновик</option><option value="open">Открыта</option><option value="closed">Закрыта</option></select></label>
+      <label>Количество акций<input name="quantity" type="number" step="1" min="0" value="0"></label>
+      <label>Цена входа<input name="entry_price" type="number" step="any" min="0" value="0"></label>
+      <label>Стоп<input name="stop_price" type="number" step="any" min="0" value="0"></label>
+      <label>Цель<input name="target_price" type="number" step="any" min="0" value="0"></label>
+      <label>Цена выхода<input name="exit_price" type="number" step="any" min="0" value="0"></label>
+      <label>Комиссия всего, ₽ <span class="muted">(пусто = 0,04% × 2)</span><input name="fee_override_rub" type="number" step="any" min="0" placeholder="Автоматически"></label>
+      <label>Время входа<input name="entry_ts" type="datetime-local"></label>
+      <label>Время выхода<input name="exit_ts" type="datetime-local"></label>
+    </div>
+    <label class="note-label">Заметки, ошибки, план<textarea name="notes" rows="4" maxlength="3000" placeholder="Почему вошёл, что сделал хорошо, что улучшить"></textarea></label>
+    <div id="editor-error" class="notice" hidden></div>
+    <button class="action primary" type="submit" id="save-trade">Сохранить сделку</button>
+    <button class="action" type="button" id="show-trade-history" hidden>История правок</button>
+    <div id="trade-history" class="small"></div>
+  </form>
+</section>
 <section id="research" class="screen">
   <h2>Торговое преимущество</h2><div class="notice">Старая история — только для исследования. Для решения о торговле нужна независимая прибыльная серия с учётом исполнения и издержек.</div>
   <div class="panel"><div class="eyebrow">Исторический итог</div><div id="rnet" class="big">—</div><div class="cards" style="margin-top:12px"><div><div class="eyebrow">PF после комиссии</div><div class="metric" id="rpf">—</div></div><div><div class="eyebrow">Средний результат</div><div class="metric" id="ravg">—</div></div></div></div>
@@ -45,6 +81,7 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
   <div class="notice">До независимой проверки стратегия считается непригодной к реальной торговле. Ни одна кнопка Mini App не размещает ордера.</div>
 </section>
 </main>
-<nav class="tabs" aria-label="Разделы"><button class="tab active" data-tab="home"><span>⌂</span>Обзор</button><button class="tab" data-tab="market"><span>▤</span>Рынок</button><button class="tab" data-tab="signals"><span>ϟ</span>Сигналы</button><button class="tab" data-tab="research"><span>◫</span>Аналитика</button></nav>
+<nav class="tabs" aria-label="Разделы"><button class="tab active" data-tab="home"><span>⌂</span>Обзор</button><button class="tab" data-tab="market"><span>▤</span>Рынок</button><button class="tab" data-tab="signals"><span>ϟ</span>Сигналы</button><button class="tab" data-tab="diary"><span>▣</span>Дневник</button><button class="tab" data-tab="research"><span>◫</span>Аналитика</button></nav>
 <script src="/app.js"></script>
+<script src="/diary.js"></script>
 </body></html>
