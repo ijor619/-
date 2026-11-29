@@ -5,6 +5,9 @@ on:
     paths:
       - "Dockerfile"
       - "moex.py"
+      - "bot.py"
+      - "ssl_diagnostics.py"
+      - "tests/test_ssl_diagnostics.py"
       - "tests/test_moex_tls.py"
       - ".github/workflows/moex-tls-checks.yml"
   workflow_dispatch:
