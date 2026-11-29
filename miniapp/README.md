@@ -5,7 +5,7 @@ A mobile **research + editable personal trading diary** for an existing StockBot
 ## Scope of this first iteration
 
 - Overview: historical net R, average results, PF and executed-idea count.
-- Market: MOEX prices for PLZL/RUAL/YDEX/OZON/LKOH with individual quote timestamps, staleness notices and source.
+- Overview: MOEX quotes for five watchlist securities, with individual timestamps; dedicated **Market** tab lists the *entire live filtered screener universe* (currently ~73 symbols, dynamic), not only the watchlist. Every row includes last price/time, change for selected 15m/30m/1h/4h/1d period when available, daily turnover and sector. Search/sort/filter runs in-browser. Unavailable history remains blank, never falsely 0%.
 - Ideas: the most recent 30 **delivered to the authenticated user**, no details about other users.
 - Research: historical results and the independent post-`/edge 180` observation period.
 - Diary: editable paper/manual-real trade records, quantity, entry/exit prices and dates, stop/target, fee override, notes, separate P&L in rubles, R and percent.
@@ -66,3 +66,9 @@ The existing bot keeps working even when `MINIAPP_URL` is absent, and the Mini A
 - Realised manual P&L uses signed price movement × quantity minus 0.04% estimated commission per side, or a full-round-trip fee override if supplied. It excludes slippage, exchange fees, taxes and borrowing costs.
 - All mutating requests require verified Telegram initData; entries and edit histories are isolated by Telegram ID. SQLite audit trails record before/after, and revision mismatches return HTTP 409.
 - There is **no broker token usage** in diary endpoints and no order placement API.
+
+## Screener Market tab
+
+The existing StockBot `Screener` is passed to the optional in-process aiohttp server; it is **not** instantiated twice and the API does not make T-Invest or MOEX requests. Authenticated `GET /api/market?window=1d` returns the full current liquidity-filtered universe, last-price timestamps and window-change values. Supported windows: `15m`, `30m`, `1h`, `4h`, `1d`. On startup, short-window price history can be insufficient; those changes are `null` and the UI explicitly says they're unavailable. In standalone Mini App process without a shared screener instance, endpoint responds `state=unavailable` (never silently returns five watchlist stocks).
+
+The Overview tab retains five watchlist quotes. The Market tab is based on the screener's **liquidity-selected subset**, not the entire exchange listing; the number of instruments changes as market turnover changes. Market screen is private like the rest of the app and offers no trading or broker mutation.
