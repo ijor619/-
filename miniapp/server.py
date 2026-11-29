@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import time
 from datetime import datetime, timezone, timedelta
@@ -146,6 +147,69 @@ async def api_dashboard(request: web.Request) -> web.Response:
                               "ideas": ideas, "mode": "paper-and-manual-journal", "trading_enabled": False})
 
 
+def _idea_detail(x: dict) -> dict:
+    """Whitelist signal research fields; never return delivery metadata or private IDs."""
+    def number(key: str):
+        v = x.get(key)
+        try:
+            n = float(v)
+        except (ValueError, TypeError):
+            return None
+        return round(n, 5) if math.isfinite(n) else None
+
+    def labels(key: str) -> list[str]:
+        values = x.get(key, [])
+        return [str(v)[:400] for v in values[:20]] if isinstance(values, list) else []
+
+    levels = x.get("levels", [])
+    return {
+        "id": str(x.get("id", ""))[:64],
+        "ticker": str(x.get("ticker", ""))[:12],
+        "direction": int(x.get("direction", 0)),
+        "setup": str(x.get("setup", ""))[:40],
+        "status": str(x.get("status", ""))[:32],
+        "confidence": x.get("confidence"),
+        "created_ts": number("created_ts"),
+        "trigger_ts": number("trigger_ts"),
+        "closed_ts": number("closed_ts"),
+        "trigger": number("trigger"),
+        "entry_lo": number("entry_lo"),
+        "entry_hi": number("entry_hi"),
+        "stop": number("stop"),
+        "target1": number("target1"),
+        "target2": number("target2"),
+        "entry_price": number("entry_price"),
+        "exit_price": number("exit_price"),
+        "realized_r": number("realized_r"),
+        "gross_r": number("gross_r"),
+        "commission_r": number("commission_r"),
+        "mfe_pct": number("mfe_pct"),
+        "mae_pct": number("mae_pct"),
+        "level_name": str(x.get("level_name", ""))[:150],
+        "level": number("level"),
+        "spread_pct": number("spread_pct"),
+        "market_regime": str(x.get("market_regime", ""))[:100],
+        "timeframe_score": number("timeframe_score"),
+        "liquidity_rub_min": number("liquidity_rub_min"),
+        "hold_minutes": number("hold_minutes"),
+        "lot": number("lot"),
+        "close_reason": str(x.get("close_reason", ""))[:400],
+        "reasons": labels("reasons"),
+        "cautions": labels("cautions"),
+        "model_only": True,
+    }
+
+
+async def api_signal_detail(request: web.Request) -> web.Response:
+    """Require authenticated delivery ownership for every requested idea ID."""
+    idea_id = request.match_info["idea_id"]
+    matching = next((x for x in _mine(_journal(request.app["journal_path"]), request["uid"])
+                     if str(x.get("id", "")) == idea_id), None)
+    if matching is None:
+        raise web.HTTPNotFound(text="Сигнал недоступен")
+    return web.json_response(_idea_detail(matching))
+
+
 async def api_quotes(request: web.Request) -> web.Response:
     now = time.time()
     cached = request.app["quotes_cache"]
@@ -260,6 +324,7 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None) ->
     app.router.add_get("/diary.js", diary_js)
     app.router.add_get("/time-utils.js", time_utils_js)
     app.router.add_get("/api/dashboard", api_dashboard)
+    app.router.add_get("/api/signals/{idea_id:[A-Za-z0-9_-]+}", api_signal_detail)
     app.router.add_get("/api/quotes", api_quotes)
     app.router.add_get("/api/diary", api_diary_list)
     app.router.add_post("/api/diary", api_diary_create)
