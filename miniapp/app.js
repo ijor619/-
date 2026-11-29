@@ -25,10 +25,10 @@ function renderQuotes(rows){
 function ideaCard(x){
  const pct=x.status==='target'||x.status==='protected'?'up':x.status==='stop'?'down':'';
  const result=x.status==='target'||x.status==='stop'||x.status==='protected'||x.status==='expired';
- return '<article class="panel list-card"><div class="row"><div class="idea-title"><span class="idea-name">'+safe(x.ticker)+'</span><span class="chip">'+direction(x.direction)+'</span></div><span class="chip '+pct+'">'+safe(stateLabel[x.status]||x.status)+'</span></div>'+
+ return '<article class="panel list-card"><button type="button" class="signal-open" data-signal-id="'+safe(x.id)+'" aria-label="Открыть подробный разбор сигнала '+safe(x.ticker)+'"><div class="row"><div class="idea-title"><span class="idea-name">'+safe(x.ticker)+'</span><span class="chip">'+direction(x.direction)+'</span></div><span class="chip '+pct+'">'+safe(stateLabel[x.status]||x.status)+'</span></div>'+
  '<div class="small">'+safe(name[x.setup]||x.setup)+' · оценка '+safe(x.confidence)+'/100 · '+new Date(x.created_ts*1000).toLocaleDateString('ru-RU')+'</div>'+
  '<div class="idea-prices"><div><span class="muted">Вход</span><strong>'+num(x.entry)+'</strong></div><div><span class="muted">Стоп</span><strong>'+num(x.stop)+'</strong></div><div><span class="muted">Цель</span><strong>'+num(x.target)+'</strong></div></div>'+
- (result?'<div class="divider"></div><div class="row"><span class="small">Результат моделирования</span><strong class="'+(x.result_r>=0?'good':'danger')+'">'+signed(x.result_r)+num(x.result_r,'R')+'</strong></div>':'')+'</article>';
+ (result?'<div class="divider"></div><div class="row"><span class="small">Результат моделирования</span><strong class="'+(x.result_r>=0?'good':'danger')+'">'+signed(x.result_r)+num(x.result_r,'R')+'</strong></div>':'')+'</button></article>';
 }
 function renderDashboard(d){
  const e=d.edge||{};
