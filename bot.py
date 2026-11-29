@@ -320,7 +320,7 @@ async def cmd_help(m: Message, store: Store) -> None:
 async def cmd_terminal(m: Message) -> None:
     """Open read-only Telegram Mini App when an HTTPS URL is configured."""
     url = os.getenv("MINIAPP_URL", "").strip()
-    if not url.startswith("https://") or not re.fullmatch(r"https://[^\\s]+", url):
+    if not url.startswith("https://") or not re.fullmatch(r"https://[^\s]+", url):
         await m.answer("Терминал пока не опубликован. Нужен HTTPS-адрес MINIAPP_URL.")
         return
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[
