@@ -1752,6 +1752,7 @@ async def on_added(ev) -> None:
 BOT_COMMANDS = [
     ("version", "Номер запущенной сборки"),
     ("diag", "Диагностика версии и источников"),
+    ("sslcheck", "Проверка TLS Мосбиржи (OWNER_ID)"),
     ("list", "Мои бумаги и цены"),
     ("screener", "Скринер: что двигается — /screener 15m|vol"),
     ("market", "Рынок сейчас: IMOEX, RTS, валюта, Brent"),
