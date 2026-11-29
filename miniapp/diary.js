@@ -70,9 +70,9 @@ function edit(id){
  $("editor-title").textContent=selected?"Редактирование · "+selected.ticker:"Новая сделка";
  const values=selected||{ticker:"",direction:1,mode:"paper",status:"draft",quantity:0,entry_price:0,exit_price:0,stop_price:0,target_price:0,fee_override_rub:null,notes:""};
  for(const [key,v] of Object.entries(values)){
+  if(timeFields.includes(key)){fillTime(key,window.StockBotTime.toMskParts(v));continue;}
   const input=field(key);if(!input)continue;
-  if(key.endsWith("_ts"))fillTime(key,window.StockBotTime.toMskParts(v));
-  else input.value=v==null?"":v;
+  input.value=v==null?"":v;
  }
  for(const key of timeFields){if(!selected)fillTime(key,null);}
  $("editor-error").hidden=true;
@@ -85,11 +85,11 @@ function savePayload(){
  const names=["ticker","direction","mode","status","quantity","entry_price","exit_price","stop_price","target_price","fee_override_rub","entry_ts","exit_ts","notes"];
  const payload={};
  for(const n of names){
+  if(timeFields.includes(n)){payload[n]=getTime(n);continue;}
   const v=field(n).value;
   if(n==="quantity"||n==="direction")payload[n]=Number(v);
   else if(["entry_price","exit_price","stop_price","target_price"].includes(n))payload[n]=Number(v||0);
   else if(n==="fee_override_rub")payload[n]=v===""?null:Number(v);
-  else if(n.endsWith("_ts"))payload[n]=getTime(n);
   else payload[n]=v;
  }
  return payload;
