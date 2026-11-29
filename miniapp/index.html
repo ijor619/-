@@ -21,6 +21,7 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
 .reloading{opacity:.55}button:focus-visible{outline:2px solid #8eafff}
 .field-select,.edit-form input,.edit-form select,.edit-form textarea{background:#1b2a43;color:#eaf1ff;border:1px solid #354969;border-radius:10px;font:inherit;padding:10px;max-width:100%}.field-select{font-size:12px;width:152px}.edit-form{margin-top:16px}.edit-form[hidden]{display:none}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}.form-grid label,.note-label{display:flex;flex-direction:column;gap:6px;color:#a6bad7;font-size:12px}.note-label{margin-bottom:14px}.primary{background:#345cbb;width:100%;margin-bottom:12px;padding:13px}.diary-entry{margin-bottom:10px}.calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-day{min-height:44px;background:#1a2841;border-radius:8px;padding:4px;text-align:center;font-size:10px}.calendar-day.positive{background:#124035;color:#86f0ce}.calendar-day.negative{background:#482634;color:#ffb1bd}.calendar-caption{margin-top:7px;text-align:center;font-size:11px;color:var(--muted)}
 .trade-datetime{display:flex;flex-direction:column;gap:8px;grid-column:span 2;margin-top:3px;padding:12px;border:1px solid #354969;border-radius:13px;background:#152139}.trade-datetime label,.time-caption{font-size:12px;color:#a6bad7}.trade-datetime input[type=date]{width:100%;min-height:44px}.time-line{display:flex;align-items:center;gap:10px}.time-line select{flex:1;min-width:0;min-height:48px;font-size:19px;text-align:center}.time-line .colon{font-size:22px;font-weight:700;color:#eaf1ff}.time-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.time-actions .action{padding:9px 3px;font-size:10px;white-space:nowrap;min-width:0}.trade-datetime:focus-within{border-color:#618cff}
+.signal-detail[hidden]{display:none}.signal-detail{margin-top:14px;border:1px solid #4165a0}.signal-list{margin:10px 0;padding-left:22px;color:#d4e1f6;line-height:1.55}.signal-list li{margin:8px 0}.signal-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}.signal-info>div{background:#1b2b45;border-radius:8px;padding:10px}.signal-info .small{margin:0}.signal-info strong{display:block;margin-top:6px;overflow-wrap:anywhere}.signal-open{cursor:pointer;width:100%;text-align:left;color:inherit;font:inherit}.signal-open:focus-visible{outline:2px solid #83a2ff}.calendar-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}.calendar-nav .action{padding:9px 13px}.calendar-day{border:1px solid transparent;color:#dae6fa;font:inherit;cursor:pointer}.calendar-day:disabled{opacity:.55;cursor:default}.calendar-day.selected{border-color:#85a6ff;box-shadow:0 0 0 1px #85a6ff}.calendar-counters{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;font-size:10px;margin-top:4px}.cal-draft{color:#f5be7f}.cal-open{color:#91aeff}.cal-closed{color:#6be0b4}.calendar-legend{display:flex;gap:9px;flex-wrap:wrap;margin:11px 0 2px;font-size:11px;color:#abc0e2}.calendar-day.positive,.calendar-day.negative{background:#1a2841}.calendar-profit{font-size:10px;overflow-wrap:anywhere}
 </style></head>
 <body>
 <main>
@@ -39,7 +40,7 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
   <div class="notice">Время последней сделки показывается для каждой бумаги отдельно. В выходные цены могут оставаться со времени закрытия торгов.</div>
   <div class="panel rows" id="marketquotes"><div class="empty">Загрузка котировок…</div></div>
 </section>
-<section id="signals" class="screen"><div class="row"><h2>Последние торговые идеи</h2><span class="chip">Без реальных заявок</span></div><div id="idealist" class="empty">Загрузка…</div></section>
+<section id="signals" class="screen"><div class="row"><h2>Последние торговые идеи</h2><span class="chip">Без реальных заявок</span></div><div id="idealist" class="empty">Загрузка…</div><div id="signal-detail" class="panel signal-detail" hidden aria-live="polite"></div></section>
 <section id="diary" class="screen">
   <div class="row"><h2>Дневник сделок</h2><button class="action" id="new-trade">+ Сделка</button></div>
   <div class="notice">Кнопка «Взял» создаёт только черновик. Реальные исполнения в дневнике вводятся вручную; брокер их здесь не подтверждает.</div>
@@ -48,9 +49,9 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
     <div class="panel"><div class="eyebrow">Виртуальные · итог</div><div class="metric" id="paper-result">—</div><div class="small" id="paper-count">0 закрытых</div></div>
     <div class="panel"><div class="eyebrow">Ручные реальные · итог</div><div class="metric" id="real-result">—</div><div class="small" id="real-count">0 закрытых</div></div>
   </div>
-  <h2>Календарь закрытий</h2><div class="panel" id="diary-calendar"><div class="empty">Сделок пока нет</div></div>
+  <h2>Календарь сделок</h2><div class="panel" id="diary-calendar"><div class="empty">Сделок пока нет</div></div>
   <div class="row"><h2>Записи</h2><select id="diary-filter" aria-label="Фильтр сделок" class="field-select"><option value="all">Все сделки</option><option value="paper">Виртуальные</option><option value="manual_real">Ручные реальные</option><option value="draft">Черновики</option><option value="open">Открытые</option><option value="closed">Закрытые</option></select></div>
-  <div id="diary-list" class="empty">Загрузка дневника…</div>
+  <div id="diary-day-filter" class="notice" hidden></div><div id="diary-list" class="empty">Загрузка дневника…</div>
   <form id="trade-form" class="panel edit-form" hidden>
     <div class="row"><h2 id="editor-title">Новая сделка</h2><button class="action" type="button" id="editor-close">Закрыть</button></div>
     <div class="notice">Эта форма ведёт личный дневник, а не размещает заявки. Изменения сохраняются в истории.</div>
@@ -86,4 +87,5 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
 <script src="/app.js"></script>
 <script src="/time-utils.js"></script>
 <script src="/diary.js"></script>
+<script src="/signal-details.js"></script>
 </body></html>
