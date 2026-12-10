@@ -54,6 +54,7 @@ class Sample:
     entry_price: float
     exit_price: float
     stop_price: float
+    initial_confidence: int
     features: dict
     setup: str
     source: str
@@ -105,8 +106,9 @@ def _read_sample(row: dict) -> Sample | None:
         stop = _finite(plan.get("stop"))
         if None in (entry, exit_, stop) or entry <= 0 or exit_ <= 0 or abs(entry-stop) <= 0:
             return None
+        initial_confidence = int(plan.get("initial_confidence", 0))
         return Sample(str(row["candidate_id"]), feature_ts, close_ts, net_r,
-                      entry, exit_, stop, features, setup, source)
+                      entry, exit_, stop, initial_confidence, features, setup, source)
     except (ValueError, TypeError, KeyError, OverflowError):
         return None
 
@@ -118,7 +120,7 @@ def _raw_inputs(sample: Sample) -> list[float | None]:
                          _finite(f.get("vwap")))
     turn = _finite(f.get("turnover_rub_min"))
     extra = {
-        "initial_confidence": _finite(f.get("initial_confidence")),
+        "initial_confidence": float(sample.initial_confidence),
         "turnover_log": math.log1p(turn) if turn is not None and turn >= 0 else None,
         "vwap_gap_pct": (price/vwap-1)*100 if price is not None and vwap and vwap>0 else None,
         "prev_gap_pct": (price/prev-1)*100 if price is not None and prev and prev>0 else None,
