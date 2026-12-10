@@ -98,6 +98,7 @@ class Delivery:
     decision: str = ""       # taken / skipped
     chart_msg_id: int = 0    # one entry/result chart, edited through the lifecycle
     sent_ts: float = 0.0     # activation publication time; old rows fall back to idea time
+    market: bool = False      # delivered via optional all-market alerts
 
 
 @dataclass
@@ -141,6 +142,7 @@ class Idea:
     # Full holding window after activation. Before entry expires_ts remains the
     # preparation deadline; activation resets it from the actual trigger time.
     hold_minutes: int = 0
+    scan_source: str = "watchlist"  # market vs watchlist for independent diagnostics
 
     @property
     def side(self) -> str:
