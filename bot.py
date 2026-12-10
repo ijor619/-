@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 from typing import Optional
 import logging
+import gzip
+import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -1111,6 +1113,59 @@ async def cmd_marketstats(m: Message, idea_journal: IdeaJournal, store: Store,
     )
 
 
+@router.message(Command("mlstats"))
+async def cmd_mlstats(m: Message, flow: FlowMonitor) -> None:
+    """Collector progress: observations are not evidence of profitable ML."""
+    collector = flow.ml_collector
+    if collector is None:
+        await m.answer("🧠 ML-коллектор недоступен. Проверь логи /diag.")
+        return
+    try:
+        s = collector.summary()
+    except Exception:
+        log.exception("ml collector: summary failed")
+        await m.answer("🧠 ML-статистика временно недоступна.")
+        return
+    await m.answer(
+        "🧠 <b>StockBot ML · сбор обучающей выборки</b>\n"
+        f"Кандидатов зафиксировано: <b>{s['total']}</b>\n"
+        f"Сохранено в виртуальный журнал: <b>{s['queued']}</b>\n"
+        f"Отклонённых кандидатов: <b>{s['rejected']}</b>\n"
+        f"С завершённым виртуальным результатом R: <b>{s['labelled']}</b>\n\n"
+        "Отклонённые сигналы не считаются убытками. "
+        "Пока ML ничего не прогнозирует и на сигналы не влияет."
+    )
+
+
+@router.message(Command("mlexport"))
+async def cmd_mlexport(m: Message, flow: FlowMonitor) -> None:
+    """Owner-only private research dataset download (never includes accounts/tokens)."""
+    if not _ALLOWED or not m.from_user or m.from_user.id not in _ALLOWED:
+        await m.answer("🔒 Экспорт доступен только владельцу с заданным OWNER_ID.")
+        return
+    collector = flow.ml_collector
+    if collector is None:
+        await m.answer("🧠 Коллектор недоступен.")
+        return
+    try:
+        rows = collector.export_rows(limit=10000)
+        if not rows:
+            await m.answer("🧠 База пока пустая. После появления кандидатов повтори /mlexport.")
+            return
+        data = "\n".join(json.dumps(row, ensure_ascii=False, allow_nan=False)
+                          for row in rows).encode("utf-8")
+        payload = gzip.compress(data, compresslevel=6)
+        await m.answer_document(
+            BufferedInputFile(payload, "stockbot_ml_candidates.jsonl.gz"),
+            caption=(f"🧠 ML dataset: {len(rows)} кандидатов. "
+                     "Снимки до принятия решения, итоги отдельно. "
+                     "Не использовать отклонённые записи как отрицательные метки."),
+        )
+    except Exception:
+        log.exception("ml collector: export failed")
+        await m.answer("⚠️ Не получилось экспортировать ML-базу. Проверь логи.")
+
+
 @router.message(Command("ideas"))
 async def cmd_ideas(m: Message, idea_journal: IdeaJournal, store: Store) -> None:
     args = (m.text or "").split()[1:]
@@ -1857,6 +1912,8 @@ BOT_COMMANDS = [
     ("ideas", "Торговые идеи и их статистика — /ideas 30"),
     ("marketideas", "Идеи всего скринера — /marketideas on|off"),
     ("marketstats", "Статистика отдельного рыночного пилота"),
+    ("mlstats", "ML-коллектор: сколько обучающих примеров"),
+    ("mlexport", "Экспорт датасета ML (только владелец)"),
     ("bounce", "Бумажные отскоки от локального минимума"),
     ("bouncestats", "Статистика отскоков в % — /bouncestats 30"),
     ("paperstats", "Бумажные сделки по кнопке «Взял»"),
