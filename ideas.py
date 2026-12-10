@@ -657,7 +657,8 @@ class IdeaEngine:
                     level_name, level, ctx.spread_pct or 0.0, ctx.lot, ctx.decimals,
                     hold_minutes=minutes)
 
-    def candidates(self, ctx: IdeaContext) -> list[Idea]:
+    def candidates(self, ctx: IdeaContext, on_candidate=None) -> list[Idea]:
+        """Detector decisions are unchanged; optional observer is for ML telemetry."""
         if not ctx.fresh or ctx.price <= 0 or (ctx.spread_pct or 0) > 0.35:
             return []
         now = time.time()
@@ -744,18 +745,28 @@ class IdeaEngine:
         unique: list[Idea] = []
         for idea in sorted(out, key=lambda x: -x.confidence):
             if not self._quality_gate(idea, ctx):
+                if on_candidate:
+                    on_candidate(idea, "quality_rejected", "quality_gate")
                 continue
             reason = idea_geometry_error(idea, ctx.price)
             if reason:
                 log.warning("ideas: отклонена %s %s: %s", idea.ticker, idea.setup, reason)
+                if on_candidate:
+                    on_candidate(idea, "geometry_rejected", reason)
                 continue
             ck = (idea.ticker, idea.setup, idea.direction)
             if now - self.cooldown.get(ck, 0) < 30 * 60:
+                if on_candidate:
+                    on_candidate(idea, "cooldown_rejected", "setup_cooldown")
                 continue
             if any(x.direction == idea.direction for x in unique):
+                if on_candidate:
+                    on_candidate(idea, "duplicate_rejected", "same_direction")
                 continue
             self.cooldown[ck] = now
             unique.append(idea)
+            if on_candidate:
+                on_candidate(idea, "candidate", "")
         return unique
 
 
