@@ -711,7 +711,7 @@ class FlowMonitor:
                     recipients.append((uid, p, False))
                 continue
             if eligible_for_market_alert(
-                p, type("_Candidate", (), {"confidence": confidence})(),
+                p, confidence,
                 daily_sent=market_daily_count(self.idea_journal, uid),
                 hour_msk=hour,
             ):
