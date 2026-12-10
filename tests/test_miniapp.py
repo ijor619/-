@@ -170,6 +170,29 @@ class MiniAppApiTests(AioHTTPTestCase):
         self.assertEqual(script.status, 200)
         self.assertIn("market-sector", await script.text())
 
+    async def test_ml_lab_is_owner_only_and_cannot_change_trading_state(self):
+        noauth = await self.client.get("/api/ml-lab")
+        self.assertEqual(noauth.status, 401)
+        owner_header = {"X-Telegram-Init-Data": signed_data(uid=123)}
+        forbidden = await self.client.get("/api/ml-lab", headers=owner_header)
+        self.assertEqual(forbidden.status, 403)
+        # Explicit owner opt-in is essential: collector has no per-user data.
+        self.app["allowed_ids"] = {123}
+        ok = await self.client.get("/api/ml-lab?scope=all", headers=owner_header)
+        self.assertEqual(ok.status, 200)
+        report = await ok.json()
+        self.assertEqual(report["status"], "insufficient")
+        self.assertEqual(report["labelled"], 0)
+        self.assertFalse(report["changes_signals"])
+        other = await self.client.get("/api/ml-lab", headers={
+            "X-Telegram-Init-Data": signed_data(uid=999)})
+        self.assertEqual(other.status, 401)
+        bad_scope = await self.client.get("/api/ml-lab?scope=secret", headers=owner_header)
+        self.assertEqual(bad_scope.status, 400)
+        js = await self.client.get("/ml-lab.js")
+        self.assertEqual(js.status, 200)
+        self.assertIn("ml-lab-result", await js.text())
+
     async def test_diary_endpoints_require_signed_auth_and_enforce_user_isolation(self):
         anon = await self.client.get("/api/diary")
         self.assertEqual(anon.status, 401)
