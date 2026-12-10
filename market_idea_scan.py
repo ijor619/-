@@ -59,13 +59,13 @@ class MarketRotation:
         return result
 
 
-def eligible_for_market_alert(profile, idea, *, daily_sent: int, hour_msk: int) -> bool:
+def eligible_for_market_alert(profile, confidence: int, *, daily_sent: int, hour_msk: int) -> bool:
     """User must explicitly opt in; extra market ideas have a daily notification cap."""
     return bool(
         profile.idea_alerts
         and profile.idea_market_alerts
         and not profile.is_quiet(hour_msk)
-        and idea.confidence >= max(profile.idea_min_conf, MARKET_MIN_CONFIDENCE)
+        and confidence >= max(profile.idea_min_conf, MARKET_MIN_CONFIDENCE)
         and daily_sent < MARKET_MAX_DAILY_ALERTS
     )
 
