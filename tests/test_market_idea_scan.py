@@ -74,6 +74,7 @@ class MarketIdeaScanTests(unittest.TestCase):
             reopened = Store(str(Path(td) / "users.json"))
             self.assertTrue(reopened.get(123).idea_market_alerts)
             self.assertFalse(reopened.get(456).idea_market_alerts)
+            self.assertEqual(reopened.get(456).idea_market_started_ts, 0.0)
 
     def test_market_notifications_require_opt_in_confidence_and_daily_budget(self):
         p = UserProfile()
