@@ -64,3 +64,55 @@ Real ML model training is intentionally **not included** in v1. Before
 any model can filter alerts, it needs chronological out-of-sample validation,
 commission/slippage stress tests and monitoring for changes in market
 conditions. No profitability is assumed.
+
+## ML Laboratory v1 (shadow research, not production filtering)
+
+After updating Bothost, run `/mllab` or open **Mini App → Аналитика → ML-лаборатория**.
+Only the Telegram user explicitly listed in `OWNER_ID` can access the
+aggregated lab results; in installations without OWNER_ID, the API fails
+closed to avoid exposing global market research data.
+
+Commands:
+- `/mllab` or `/mllab all`: historical research over all queued, triggered,
+  completed virtual ideas with v1 pre-decision feature snapshots.
+- `/mllab market`: only the expanded liquid-market idea pilot.
+- `/mllab watchlist`: only the user's original watchlist-sourced ideas.
+- `python -m ml_lab --db data/ml_candidates.sqlite3 --scope all`: offline
+  repeatable JSON report from exactly the same database.
+
+**No fictitious model on sparse data.** The lab refuses to fit until it has at
+least **100 labelled, triggered, closed paper ideas across at least 15 distinct
+Moscow trading dates**, with usable train/validation/test partitions.
+
+Model: tiny, deterministic, L2-regularized linear regression (ridge) in the
+Python standard library. The target is net **R**, not a purported
+"probability of profit." Historical data is split by Moscow calendar date
+(earlier 60% of days train, next 20% validation, final 20% held out). A training
+trade is excluded if its result became known after the first validation day
+began. Numeric inputs are normalized using **train-only** statistics;
+all post-trade columns, `final_confidence`, execution prices, gross/net R,
+and outcome metadata are *not* passed to the predictor. The initial raw score
+from immutable `plan_json` is allowed because it existed before the signal.
+
+The sole paper shadow policy is pre-registered: **keep a trade if predicted
+net R > 0**. Validation does not tune the threshold or refit the model.
+The held-out comparison reports, **on the same virtual trades**, baseline
+vs model-selected results: count, total R, average R, profit factor, virtual
+drawdown and count of profitable opportunities the model skipped. Stress
+scenarios subtract **another 0.02% or 0.05% per side in slippage**, over and
+above commissions already included in net R. Nothing in this evaluation
+represents actual fills or guarantees profit. Total R is a sum of
+per-trade stop-risk multiples, not account cash P/L.
+
+Critical limitations: rejected ideas, untriggered plans, and still-open trades
+have **no outcome labels**, so this pilot estimates filtering power only on
+already queued, completed trades (selection bias). Repeatedly reviewing and
+adjusting a strategy against the same held-out segment risks overfitting. A
+future valid deployment would require a separately locked, genuinely new
+forward **shadow trial** before any live filtering is considered.
+
+No CatBoost dependency is installed in production: ridge is the safe
+dependency-free reference implementation. A more complex model can later be
+compared offline under the same chronological protocol. Model is rebuilt
+on request only in memory, never saved as an active predictor. **No order
+placement, changes to Telegram signal filtering, or model auto-deployment.**
