@@ -30,6 +30,8 @@ import setup as stp
 import tape
 from marketstream import MarketStream
 from market_idea_scan import MarketRotation, eligible_for_market_alert, market_daily_count
+from ml_collector import MLCollector
+from pathlib import Path
 from journal import CHECKPOINTS, Entry, Journal, HIT_PCT
 from ideas import (Delivery, IdeaContext, IdeaEngine, IdeaJournal, card,
                    is_tradeable, update_lifecycle)
@@ -133,6 +135,14 @@ class FlowMonitor:
         self._confirmed: Dict[int, dict] = {}                  # id(sig) -> {"facts": [...], "ctx": {...}}
         self.idea_journal = idea_journal
         self.idea_engine = IdeaEngine() if idea_journal is not None else None
+        self.ml_collector = None
+        if idea_journal is not None:
+            try:
+                self.ml_collector = MLCollector(
+                    Path(idea_journal.path).with_name("ml_candidates.sqlite3"))
+            except Exception:
+                # A logging/measurement fault must never prevent the bot starting.
+                log.exception("ml collector: initialization failed")
         self.bounce_journal = bounce_journal
         self.bounce_engine = bnc.BounceEngine() if bounce_journal is not None else None
         self.stream = MarketStream()
@@ -725,6 +735,27 @@ class FlowMonitor:
             return
         contexts = {t: self._idea_context(t, im) for t in tickers}
         dirty = False
+        changed_ideas = []
+        observations = []
+        decisions = []
+        watched = {t for _, profile in self.store.all() for t in profile.watchlist}
+        def collect(idea, ctx, stage, reason):
+            sector = ""
+            if self.screener and ctx.ticker in self.screener.secs:
+                sector = self.screener.secs[ctx.ticker].sector or ""
+            observations.append((idea, ctx, stage, reason,
+                                 "watchlist" if ctx.ticker in watched else "market", sector))
+
+        def store_telemetry():
+            if self.ml_collector is None:
+                return
+            try:
+                self.ml_collector.record_candidates(observations)
+                self.ml_collector.update_decisions(decisions)
+                self.ml_collector.update_outcomes(changed_ideas)
+            except Exception:
+                # Telemetry failures are observable, but never block signals.
+                log.exception("ml collector: failed to persist research samples")
         # Life cycle first: an existing prepared idea is never duplicated.
         for idea in list(self.idea_journal.active()):
             ctx = contexts.get(idea.ticker)
@@ -733,6 +764,7 @@ class FlowMonitor:
             transition = update_lifecycle(idea, ctx.price)
             if transition:
                 dirty = True
+                changed_ideas.append(idea)
                 if (transition == "active" and not any(d.msg_id for d in idea.deliveries)
                         and self.idea_journal.publication_slot(idea.ticker)):
                     recipients = self._idea_recipients(idea.ticker, idea.confidence)
@@ -750,6 +782,7 @@ class FlowMonitor:
         if not self._main_session():
             if dirty:
                 self.idea_journal.save()
+            store_telemetry()
             return
         try:
             positions = await self.tk.portfolio_day_quotes()
@@ -759,7 +792,9 @@ class FlowMonitor:
         for t, ctx in contexts.items():
             if ctx is None:
                 continue
-            for idea in self.idea_engine.candidates(ctx):
+            def on_candidate(idea, stage, reason):
+                collect(idea, ctx, stage, reason)
+            for idea in self.idea_engine.candidates(ctx, on_candidate=on_candidate):
                 adjustment, sample_n, expectancy = self.idea_journal.adaptive_adjustment(
                     idea.setup, idea.direction)
                 if adjustment:
@@ -770,10 +805,12 @@ class FlowMonitor:
                     else:
                         idea.cautions.append(history)
                 if not is_tradeable(idea):
+                    decisions.append((idea, "tradeability_rejected", "is_tradeable"))
                     continue
                 if t in positions:
                     idea.cautions.append("уже есть открытая позиция: проверь суммарный риск")
                 if self.idea_journal.has_active(t, idea.direction):
+                    decisions.append((idea, "active_conflict", "same_ticker_direction"))
                     continue
                 pool.append((t, idea))
 
@@ -784,14 +821,17 @@ class FlowMonitor:
         for t, idea in pool:
             recipients = self._idea_recipients(t, idea.confidence)
             if not recipients:
+                decisions.append((idea, "no_recipients", "alert_filters"))
                 continue
             idea.scan_source = "watchlist" if any(not market for _, _, market in recipients) else "market"
             # Keep a strong setup internally until its trigger. Only a real
             # activation consumes the daily limit and reaches Telegram.
             self.idea_journal.ideas.append(idea)
+            decisions.append((idea, "queued", ""))
             dirty = True
         if dirty:
             self.idea_journal.save()
+        store_telemetry()
 
     async def _bounce_update_messages(self, sess, idea, transition: str) -> None:
         """Update a separate paper-bounce card and its numbered chart."""
