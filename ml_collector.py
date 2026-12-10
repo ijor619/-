@@ -7,6 +7,7 @@ The collector never sends orders and is isolated from strategy decisions.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 import math
 import sqlite3
 import time
@@ -113,10 +114,15 @@ class MLCollector:
             db.execute("CREATE INDEX IF NOT EXISTS ml_decision_idx ON ml_candidates(decision, feature_ts)")
             db.execute("CREATE INDEX IF NOT EXISTS ml_outcome_idx ON ml_candidates(outcome_status, feature_ts)")
 
+    @contextmanager
     def _connect(self):
         db = sqlite3.connect(str(self.path), timeout=3.0)
-        db.execute("PRAGMA busy_timeout=3000")
-        return db
+        try:
+            db.execute("PRAGMA busy_timeout=3000")
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def record_candidates(self, observations: list[tuple]) -> None:
         """Save decisions made by the unmodified idea engine in one transaction.
