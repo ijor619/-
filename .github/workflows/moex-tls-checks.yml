@@ -13,6 +13,8 @@ on:
       - "store.py"
       - "market_idea_scan.py"
       - "tests/test_market_idea_scan.py"
+      - "ml_collector.py"
+      - "tests/test_ml_collector.py"
       - "miniapp/**"
       - "tests/test_miniapp.py"
       - "tests/test_trade_diary.py"
