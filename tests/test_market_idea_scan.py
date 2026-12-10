@@ -22,7 +22,9 @@ class MarketIdeaScanTests(unittest.TestCase):
         now = time.time()
         def s(ticker, turnover, age=20):
             return SimpleNamespace(ticker=ticker, turnover=turnover,
-                                   last=100., last_ts=now-age)
+                                   last=100., last_ts=now-age,
+                                   change=lambda window: (1.0 if ticker == "GAZP" else
+                                                          -0.5 if ticker == "LKOH" else None))
         return SimpleNamespace(secs={
             "SBER": s("SBER", 4e9),
             "GAZP": s("GAZP", 3e9),
@@ -48,6 +50,16 @@ class MarketIdeaScanTests(unittest.TestCase):
         self.assertLessEqual(len(second), MARKET_BATCH_SIZE)
         self.assertEqual(r.checked, len(first)+len(second))
         self.assertNotIn("SBER", first+second)
+
+    def test_focus_keeps_strong_movers_for_multi_tick_confirmations(self):
+        rotation = MarketRotation()
+        scr = self.make_scr()
+        chosen = rotation.focus(scr, {"SBER"})
+        self.assertEqual(chosen[0], "GAZP")
+        self.assertIn("LKOH", chosen)
+        self.assertNotIn("SBER", chosen)
+        self.assertNotIn("STALE", chosen)
+        self.assertEqual(rotation.focus(scr, {"SBER"}), chosen)
 
     def test_new_and_migrated_users_are_opt_out(self):
         self.assertFalse(UserProfile().idea_market_alerts)
