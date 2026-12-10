@@ -211,12 +211,14 @@ class MLCollector:
                 "rejected": rejected or 0, "labelled": labelled or 0,
                 "schema_version": SCHEMA_VERSION}
 
-    def export_rows(self) -> list[dict]:
-        """Administrative/offline export only. Never expose as a public endpoint."""
+    def export_rows(self, limit: int = 10000) -> list[dict]:
+        """Bounded administrative/offline export; never a public endpoint."""
+        limit = max(1, min(int(limit), 10000))
         with self._connect() as db:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(
-                "SELECT * FROM ml_candidates ORDER BY feature_ts, candidate_id")]
+                """SELECT * FROM ml_candidates
+                   ORDER BY feature_ts DESC, candidate_id LIMIT ?""", (limit,))]
 
     def prune(self, now: float | None = None) -> int:
         """Optional maintenance; never erase unresolved samples automatically."""
