@@ -15,6 +15,8 @@ on:
       - "tests/test_market_idea_scan.py"
       - "ml_collector.py"
       - "tests/test_ml_collector.py"
+      - "ml_lab.py"
+      - "tests/test_ml_lab.py"
       - "miniapp/**"
       - "tests/test_miniapp.py"
       - "tests/test_trade_diary.py"
@@ -52,6 +54,7 @@ jobs:
           node --check miniapp/diary.js
           node --check miniapp/signal-details.js
           node --check miniapp/market.js
+          node --check miniapp/ml-lab.js
 
   docker-image:
     runs-on: ubuntu-latest

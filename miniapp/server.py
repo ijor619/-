@@ -22,6 +22,7 @@ from aiohttp import web, ClientSession, ClientTimeout
 import moex
 from miniapp import diary
 from screener import MIN_TURNOVER
+from ml_lab import ALLOWED_SCOPES, analyze_file
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
@@ -269,6 +270,25 @@ def _screener_market_snapshot(scr, window: str = "1d") -> dict:
                         if not rows else None)}
 
 
+async def api_ml_lab(request: web.Request) -> web.Response:
+    """The collector has no per-user ownership; restrict aggregate ML to owner."""
+    uid = request["uid"]
+    allowed = request.app["allowed_ids"]
+    if not allowed or uid not in allowed:
+        raise web.HTTPForbidden(text="ML research is owner-only")
+    scope = request.query.get("scope", "all")
+    if scope not in ALLOWED_SCOPES:
+        raise web.HTTPBadRequest(text="Invalid ML scope")
+    db_path = request.app["journal_path"].parent / "ml_candidates.sqlite3"
+    try:
+        # Never fit a model on the aiohttp/Telegram polling event loop.
+        report = await asyncio.to_thread(analyze_file, db_path, scope)
+    except Exception:
+        log.exception("Mini App ML lab read-only report failed")
+        raise web.HTTPServiceUnavailable(text="ML lab is temporarily unavailable")
+    return web.json_response(report)
+
+
 async def api_market(request: web.Request) -> web.Response:
     window = request.query.get("window", "1d")
     if window not in SCREENER_WINDOWS:
@@ -380,6 +400,10 @@ async def signal_details_js(request: web.Request) -> web.Response:
     return web.FileResponse(HERE / "signal-details.js")
 
 
+async def ml_lab_js(request: web.Request) -> web.Response:
+    return web.FileResponse(HERE / "ml-lab.js")
+
+
 def create_app(bot_token: str | None = None, journal_path: str | None = None,
                screener=None) -> web.Application:
     token = bot_token or os.getenv("WEBAPP_BOT_TOKEN") or os.getenv("BOT_TOKEN", "")
@@ -402,10 +426,12 @@ def create_app(bot_token: str | None = None, journal_path: str | None = None,
     app.router.add_get("/time-utils.js", time_utils_js)
     app.router.add_get("/market.js", market_js)
     app.router.add_get("/signal-details.js", signal_details_js)
+    app.router.add_get("/ml-lab.js", ml_lab_js)
     app.router.add_get("/api/dashboard", api_dashboard)
     app.router.add_get("/api/signals/{idea_id:[A-Za-z0-9_-]+}", api_signal_detail)
     app.router.add_get("/api/quotes", api_quotes)
     app.router.add_get("/api/market", api_market)
+    app.router.add_get("/api/ml-lab", api_ml_lab)
     app.router.add_get("/api/diary", api_diary_list)
     app.router.add_post("/api/diary", api_diary_create)
     app.router.add_post("/api/diary/sync", api_diary_sync)

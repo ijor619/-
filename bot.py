@@ -45,6 +45,7 @@ import performance as perf
 import tape
 import tinkoff
 from flow import FlowMonitor
+from ml_lab import analyze_file
 from journal import Journal
 from ideas import (COMMISSION_PCT_PER_SIDE, MAX_IDEAS_PER_DAY, IdeaJournal,
                    SETUP_NAMES, card, position_size, outcome_metrics)
@@ -1137,6 +1138,70 @@ async def cmd_mlstats(m: Message, flow: FlowMonitor) -> None:
     )
 
 
+def _lab_stat_line(title: str, metrics: dict) -> str:
+    pf = "н/д" if metrics["profit_factor"] is None else str(metrics["profit_factor"])
+    avg = "н/д" if metrics["avg_r"] is None else f"{metrics['avg_r']:+.3f}R"
+    return (f"{title}: <b>{metrics['trades']}</b> сделок, "
+            f"{metrics['sum_r']:+.2f}R, среднее {avg}, PF {pf}")
+
+
+@router.message(Command("mllab"))
+async def cmd_mllab(m: Message, flow: FlowMonitor) -> None:
+    """Owner-only, paper-only training and frozen chronological comparison."""
+    if not _ALLOWED or not m.from_user or m.from_user.id not in _ALLOWED:
+        await m.answer("🔒 Лаборатория доступна только владельцу через OWNER_ID.")
+        return
+    collector = flow.ml_collector
+    if collector is None:
+        await m.answer("🧠 ML-база не подключена. Проверь /mlstats.")
+        return
+    arg = (m.text or "").split()[1:]
+    scope = arg[0].lower() if arg else "all"
+    if scope not in ("all", "market", "watchlist"):
+        await m.answer("Использование: /mllab [all|market|watchlist]")
+        return
+    try:
+        # Keep SQLite snapshot reads and matrix fitting off the polling loop.
+        report = await asyncio.to_thread(analyze_file, collector.path, scope)
+    except Exception:
+        log.exception("ml lab: experiment failed")
+        await m.answer("⚠️ Лаборатория не смогла прочитать выборку. См. логи.")
+        return
+    header = (f"🧠 <b>StockBot ML · лаборатория ({scope})</b>\n"
+              f"Завершённых размеченных виртуальных сделок: <b>{report['labelled']}</b>\n"
+              f"Разных торговых дат: <b>{report['labelled_days']}</b>\n")
+    if report["status"] != "research_only":
+        await m.answer(
+            header + "\n" +
+            f"{esc(report['message'])}\n"
+            f"Для первого эксперимента нужно минимум {report['min_labelled']} "
+            f"исходов за {report['min_days']} разных дат.\n\n"
+            "Отклонённые, открытые и неактивированные сигналы — не убытки. "
+            "Модель пока не обучена."
+        )
+        return
+    valid, test = report["validation"], report["holdout"]
+    stress = test["stress"]["0.05"]
+    await m.answer(
+        header +
+        f"Обучение: {report['train']} · проверка: {report['validation_count']} "
+        f"· независимый отрезок: {report['holdout_count']}\n"
+        f"Последний отрезок с {report['holdout_from']} (МСК).\n"
+        f"Из обучения исключено {report['train_labels_excluded_as_future']} "
+        "сделок, закрывшихся после начала проверки.\n\n"
+        "<b>Отложенная проверка (без настройки порога)</b>\n" +
+        _lab_stat_line("Обычный StockBot", test["baseline"]) + "\n" +
+        _lab_stat_line("StockBot + ML", test["ml"]) + "\n"
+        f"ML пропустила {test['skipped']} сделок, из них "
+        f"{test['skipped_winners']} прибыльных.\n\n"
+        "<b>Стресс: +0,05% проскальзывания на сторону</b>\n" +
+        _lab_stat_line("Обычный StockBot", stress["baseline"]) + "\n" +
+        _lab_stat_line("StockBot + ML", stress["ml"]) + "\n\n"
+        "⚠️ Только виртуальные исследования. Модель не управляет сигналами "
+        "и не отправляет брокерские заявки."
+    )
+
+
 @router.message(Command("mlexport"))
 async def cmd_mlexport(m: Message, flow: FlowMonitor) -> None:
     """Owner-only private research dataset download (never includes accounts/tokens)."""
@@ -1913,6 +1978,7 @@ BOT_COMMANDS = [
     ("marketideas", "Идеи всего скринера — /marketideas on|off"),
     ("marketstats", "Статистика отдельного рыночного пилота"),
     ("mlstats", "ML-коллектор: сколько обучающих примеров"),
+    ("mllab", "ML-лаборатория: алгоритм против обученной модели"),
     ("mlexport", "Экспорт датасета ML (только владелец)"),
     ("bounce", "Бумажные отскоки от локального минимума"),
     ("bouncestats", "Статистика отскоков в % — /bouncestats 30"),
