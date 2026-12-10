@@ -423,11 +423,13 @@ class FlowMonitor:
         watched = {t for _, p in self.store.all() for t in p.watchlist}
         market_on = any(p.idea_alerts and p.idea_market_alerts
                         for _, p in self.store.all())
+        scan_now = market_on and self._main_session()
+        market_focus = self.market_scan.focus(self.screener, watched) if scan_now else []
         market_batch = (self.market_scan.next_batch(self.screener, watched)
-                        if market_on and self._main_session() else [])
+                        if scan_now else [])
         # Keep updating previous market ideas after their ticker rotates out.
         active = {x.ticker for x in self.idea_journal.active()} if self.idea_journal else set()
-        tickers = sorted(watched | set(market_batch) | active)
+        tickers = sorted(watched | set(market_batch) | set(market_focus) | active)
         self.market_scan_last_tickers = market_batch
         if not tickers:
             return
@@ -435,7 +437,7 @@ class FlowMonitor:
         semaphore = asyncio.Semaphore(3)
         async def analyze_limited(t):
             async with semaphore:
-                return await self._analyze(sess, t)
+                return await self._analyze(sess, t, allow_stream=t in watched)
         results = await asyncio.gather(*(analyze_limited(t) for t in tickers),
                                        return_exceptions=True)
         signals: Dict[str, list[tape.Signal]] = {}
@@ -967,7 +969,7 @@ class FlowMonitor:
             self._recent_events = {k: v for k, v in self._recent_events.items() if time.time() - v < 3600}
         return True
 
-    async def _analyze(self, sess, t: str) -> list[tape.Signal]:
+    async def _analyze(self, sess, t: str, *, allow_stream: bool = True) -> list[tape.Signal]:
         try:
             inst = await self.tk.instrument(t)
         except Exception as e:
@@ -975,7 +977,10 @@ class FlowMonitor:
             return []
         if inst is None:
             return []
-        self.stream.ensure(t, inst.uid)
+        # Do not subscribe all 70+ rotating symbols to a permanent SDK stream.
+        # Only the small user watchlist keeps streaming; global scan uses REST.
+        if allow_stream:
+            self.stream.ensure(t, inst.uid)
         info = await self._info(sess, t)
         dec = info.decimals if info else 2
         stream_trades, stream_book = self.stream.snapshot(t, minutes=10)
