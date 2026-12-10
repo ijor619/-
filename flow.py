@@ -29,6 +29,7 @@ import moex
 import setup as stp
 import tape
 from marketstream import MarketStream
+from market_idea_scan import MarketRotation, eligible_for_market_alert, market_daily_count
 from journal import CHECKPOINTS, Entry, Journal, HIT_PCT
 from ideas import (Delivery, IdeaContext, IdeaEngine, IdeaJournal, card,
                    is_tradeable, update_lifecycle)
@@ -139,6 +140,9 @@ class FlowMonitor:
         self._rest_trades_ts: Dict[str, float] = {}
         self._rest_book_ts: Dict[str, float] = {}
         self.screener = None
+        self.market_scan = MarketRotation()
+        self.market_scan_last_tickers: list[str] = []
+        self.market_scan_last_result: int = 0
         self.newsmon = None
         self.calendar = None
 
@@ -413,11 +417,26 @@ class FlowMonitor:
         # are opt-in separately; actionable ideas are handled below.
         users = [(u, p) for u, p in self.store.all()
                  if p.flow_alerts and p.raw_flow_alerts and p.watchlist]
-        # ленту копим для кластеров по всем спискам, даже если сигналы выключены
-        tickers = sorted({t for _, p in self.store.all() for t in p.watchlist})
+        # Watchlist analysis remains unchanged for existing users. Market-wide
+        # analysis is explicitly opt-in and scans only 2 extra liquid tickers per
+        # ~90 s; the existing screener supplies candidates, no second screener.
+        watched = {t for _, p in self.store.all() for t in p.watchlist}
+        market_on = any(p.idea_alerts and p.idea_market_alerts
+                        for _, p in self.store.all())
+        market_batch = (self.market_scan.next_batch(self.screener, watched)
+                        if market_on and self._main_session() else [])
+        # Keep updating previous market ideas after their ticker rotates out.
+        active = {x.ticker for x in self.idea_journal.active()} if self.idea_journal else set()
+        tickers = sorted(watched | set(market_batch) | active)
+        self.market_scan_last_tickers = market_batch
         if not tickers:
             return
-        results = await asyncio.gather(*(self._analyze(sess, t) for t in tickers),
+        # Bound concurrent broker/ISS calls instead of hammering T-Invest.
+        semaphore = asyncio.Semaphore(3)
+        async def analyze_limited(t):
+            async with semaphore:
+                return await self._analyze(sess, t)
+        results = await asyncio.gather(*(analyze_limited(t) for t in tickers),
                                        return_exceptions=True)
         signals: Dict[str, list[tape.Signal]] = {}
         for t, r in zip(tickers, results):
@@ -436,7 +455,7 @@ class FlowMonitor:
                 log.exception("ideas: ошибка обработки")
         if self.bounce_journal is not None:
             try:
-                await self._process_bounces(sess, tickers, im)
+                await self._process_bounces(sess, sorted(watched), im)
             except Exception:
                 log.exception("bounce: ошибка обработки")
         if not self._main_session():
@@ -680,6 +699,25 @@ class FlowMonitor:
                 except Exception:
                     log.exception("ideas: не отправлен переход %s", transition)
 
+    def _idea_recipients(self, ticker: str, confidence: int) -> list[tuple[int, object, bool]]:
+        """(uid, profile, is_market_delivery) with watchlist preference."""
+        hour = now_msk().hour
+        recipients = []
+        for uid, p in self.store.all():
+            if not p.idea_alerts or p.is_quiet(hour):
+                continue
+            if ticker in p.watchlist:
+                if confidence >= p.idea_min_conf:
+                    recipients.append((uid, p, False))
+                continue
+            if eligible_for_market_alert(
+                p, type("_Candidate", (), {"confidence": confidence})(),
+                daily_sent=market_daily_count(self.idea_journal, uid),
+                hour_msk=hour,
+            ):
+                recipients.append((uid, p, True))
+        return recipients
+
     async def _process_ideas(self, sess, tickers: list[str], im: dict) -> None:
         if self.idea_journal is None or self.idea_engine is None:
             return
@@ -695,18 +733,15 @@ class FlowMonitor:
                 dirty = True
                 if (transition == "active" and not any(d.msg_id for d in idea.deliveries)
                         and self.idea_journal.publication_slot(idea.ticker)):
-                    recipients = [(uid, p) for uid, p in self.store.all()
-                                  if p.idea_alerts and idea.ticker in p.watchlist
-                                  and not p.is_quiet(now_msk().hour)
-                                  and idea.confidence >= p.idea_min_conf]
-                    for uid, prof in recipients:
+                    recipients = self._idea_recipients(idea.ticker, idea.confidence)
+                    for uid, prof, via_market in recipients:
                         try:
                             msg = await self.bot.send_message(
                                 uid, card(idea, prof.risk_rub),
                                 reply_markup=idea_kb(idea.id, idea.ticker, idea.status))
                             idea.deliveries.append(
                                 Delivery(uid, msg.chat.id, msg.message_id,
-                                         sent_ts=time.time()))
+                                         sent_ts=time.time(), market=via_market))
                         except Exception:
                             log.exception("ideas: не отправлен вход %s %s", idea.ticker, uid)
                 await self._idea_update_messages(sess, idea, transition)
@@ -745,12 +780,10 @@ class FlowMonitor:
         pool.sort(key=lambda row: (priority.get(row[1].setup, 0), row[1].confidence),
                   reverse=True)
         for t, idea in pool:
-            recipients = [(uid, p) for uid, p in self.store.all()
-                          if p.idea_alerts and t in p.watchlist
-                          and not p.is_quiet(now_msk().hour)
-                          and idea.confidence >= p.idea_min_conf]
+            recipients = self._idea_recipients(t, idea.confidence)
             if not recipients:
                 continue
+            idea.scan_source = "watchlist" if any(not market for _, _, market in recipients) else "market"
             # Keep a strong setup internally until its trigger. Only a real
             # activation consumes the daily limit and reaches Telegram.
             self.idea_journal.ideas.append(idea)
