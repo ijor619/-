@@ -79,6 +79,6 @@ def market_daily_count(journal, uid: int, *, now: float | None = None) -> int:
             if delivery.uid != uid or not delivery.sent_ts:
                 continue
             if datetime.fromtimestamp(delivery.sent_ts, MSK).date() == today:
-                if getattr(idea, "scan_source", "watchlist") == "market":
+                if getattr(delivery, "market", False):
                     count += 1
     return count
