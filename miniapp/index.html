@@ -23,6 +23,7 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
 .trade-datetime{display:flex;flex-direction:column;gap:8px;grid-column:span 2;margin-top:3px;padding:12px;border:1px solid #354969;border-radius:13px;background:#152139}.trade-datetime label,.time-caption{font-size:12px;color:#a6bad7}.trade-datetime input[type=date]{width:100%;min-height:44px}.time-line{display:flex;align-items:center;gap:10px}.time-line select{flex:1;min-width:0;min-height:48px;font-size:19px;text-align:center}.time-line .colon{font-size:22px;font-weight:700;color:#eaf1ff}.time-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.time-actions .action{padding:9px 3px;font-size:10px;white-space:nowrap;min-width:0}.trade-datetime:focus-within{border-color:#618cff}
 .signal-detail[hidden]{display:none}.signal-detail{margin-top:14px;border:1px solid #4165a0}.signal-list{margin:10px 0;padding-left:22px;color:#d4e1f6;line-height:1.55}.signal-list li{margin:8px 0}.signal-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}.signal-info>div{background:#1b2b45;border-radius:8px;padding:10px}.signal-info .small{margin:0}.signal-info strong{display:block;margin-top:6px;overflow-wrap:anywhere}.signal-open{cursor:pointer;width:100%;text-align:left;color:inherit;font:inherit}.signal-open:focus-visible{outline:2px solid #83a2ff}.calendar-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}.calendar-nav .action{padding:9px 13px}.calendar-day{border:1px solid transparent;color:#dae6fa;font:inherit;cursor:pointer}.calendar-day:disabled{opacity:.55;cursor:default}.calendar-day.selected{border-color:#85a6ff;box-shadow:0 0 0 1px #85a6ff}.calendar-counters{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;font-size:10px;margin-top:4px}.cal-draft{color:#f5be7f}.cal-open{color:#91aeff}.cal-closed{color:#6be0b4}.calendar-legend{display:flex;gap:9px;flex-wrap:wrap;margin:11px 0 2px;font-size:11px;color:#abc0e2}.calendar-day.positive,.calendar-day.negative{background:#1a2841}.calendar-profit{font-size:10px;overflow-wrap:anywhere}
 .market-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}.market-controls label{font-size:11px;color:#a6bad7;display:flex;flex-direction:column;gap:6px;min-width:0}.market-controls select,.market-controls input{font:inherit;font-size:13px;border:1px solid #354969;border-radius:10px;color:#eaf1ff;background:#1b2a43;padding:11px 8px;min-width:0;width:100%;height:44px}.market-controls label:last-child{grid-column:span 2}.market-count-line{margin:8px 0 11px}.market-count-line .small{margin:0}.market-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid #263752}.market-item:last-child{border-bottom:0}.market-item .ticker{font-size:15px}.market-item .small{max-width:230px;line-height:1.35}.market-right{text-align:right;min-width:96px}.market-right strong{font-size:15px}.market-move{font-size:12px;font-weight:650;margin-top:3px}.market-meta{padding:13px;margin:12px 0}.market-meta .small{margin:0}.market-stale{color:#e8c38b}.market-warn{color:#f3be84}.market-empty{padding:25px 8px;color:#91a4c3;text-align:center;line-height:1.5}
+.ml-lab-select{display:block;width:100%;margin-top:7px;min-height:40px;border-radius:8px;background:#1b2b45;color:#e3efff;border:1px solid #416087;padding:9px;font-size:12px}.ml-lab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.ml-lab-grid>div{background:#1b2b45;border-radius:9px;padding:12px}.ml-lab-value{font-size:19px;font-weight:700;word-wrap:break-word}.ml-lab-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}.ml-lab-pair>div{background:#1b2b45;padding:12px;border-radius:10px}.ml-lab-pair h3{font-size:13px;margin:0 0 8px}.ml-lab-pair .small{margin:5px 0}.ml-lab-note{line-height:1.55}.ml-lab-warn{color:#f3be84}
 </style></head>
 <body>
 <main>
@@ -90,6 +91,22 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
   <div class="panel"><div class="eyebrow">Исторический итог</div><div id="rnet" class="big">—</div><div class="cards" style="margin-top:12px"><div><div class="eyebrow">PF после комиссии</div><div class="metric" id="rpf">—</div></div><div><div class="eyebrow">Средний результат</div><div class="metric" id="ravg">—</div></div></div></div>
   <div class="panel"><div class="eyebrow">Независимая выборка · после старта наблюдения</div><div id="fcount" class="big">—</div><div class="small" id="fstart">Период ещё не зафиксирован командой /edge 180</div><div class="divider"></div><div class="row"><span>Результат</span><strong id="fnet">—</strong></div><div class="row" style="margin-top:12px"><span>Profit Factor</span><strong id="fpf">—</strong></div></div>
   <div class="notice">До независимой проверки стратегия считается непригодной к реальной торговле. Ни одна кнопка Mini App не размещает ордера.</div>
+  <div class="divider" style="margin:22px 0"></div>
+  <div class="row"><h2>ML-лаборатория</h2><span class="chip">Только исследование</span></div>
+  <div class="notice">Модель обучается на ранних завершённых виртуальных сделках и проверяется на последующих датах. Пока она не влияет на сигналы и не открывает реальные сделки.</div>
+  <div class="row" style="margin:14px 0">
+    <label class="small" for="ml-lab-scope">Выборка
+      <select class="ml-lab-select" id="ml-lab-scope">
+        <option value="all">Все виртуальные сделки</option>
+        <option value="market">Весь скринер</option>
+        <option value="watchlist">Мои бумаги</option>
+      </select>
+    </label>
+    <button class="action" id="ml-lab-refresh" type="button">↻ Проверить ML</button>
+  </div>
+  <div id="ml-lab-result" class="panel" aria-live="polite">
+    <div class="small">Нажми «Проверить ML», чтобы посмотреть результаты эксперимента.</div>
+  </div>
 </section>
 </main>
 <nav class="tabs" aria-label="Разделы"><button class="tab active" data-tab="home"><span>⌂</span>Обзор</button><button class="tab" data-tab="market"><span>▤</span>Рынок</button><button class="tab" data-tab="signals"><span>ϟ</span>Сигналы</button><button class="tab" data-tab="diary"><span>▣</span>Дневник</button><button class="tab" data-tab="research"><span>◫</span>Аналитика</button></nav>
@@ -98,4 +115,5 @@ h2{font-size:17px;margin:23px 0 12px}.chip{font-size:10px;padding:5px 8px;border
 <script src="/time-utils.js"></script>
 <script src="/diary.js"></script>
 <script src="/signal-details.js"></script>
+<script src="/ml-lab.js"></script>
 </body></html>
