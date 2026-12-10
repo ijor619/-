@@ -741,12 +741,20 @@ class FlowMonitor:
         decisions = []
         watched = {t for _, profile in self.store.all() for t in profile.watchlist}
         def collect(idea, ctx, stage, reason):
-            sector = ""
-            if self.screener and ctx.ticker in self.screener.secs:
-                sector = self.screener.secs[ctx.ticker].sector or ""
-            # Freeze *now*; later adaptive scoring mutates the Idea object.
-            observations.append((copy.deepcopy(idea), copy.deepcopy(ctx), stage, reason,
-                                 "watchlist" if ctx.ticker in watched else "market", sector))
+            if self.ml_collector is None:
+                return
+            try:
+                sector = ""
+                if self.screener and ctx.ticker in self.screener.secs:
+                    sector = self.screener.secs[ctx.ticker].sector or ""
+                # Freeze now; later adaptive scoring mutates the same Idea object.
+                observations.append((copy.deepcopy(idea), copy.deepcopy(ctx),
+                                     stage, reason,
+                                     "watchlist" if ctx.ticker in watched else "market",
+                                     sector))
+            except Exception:
+                # The observer must not change strategy decisions on any error.
+                log.exception("ml collector: snapshot observer failed")
 
         def store_telemetry():
             if self.ml_collector is None:
