@@ -141,6 +141,7 @@ class Idea:
     # Full holding window after activation. Before entry expires_ts remains the
     # preparation deadline; activation resets it from the actual trigger time.
     hold_minutes: int = 0
+    scan_source: str = "watchlist"  # market vs watchlist for independent diagnostics
 
     @property
     def side(self) -> str:
