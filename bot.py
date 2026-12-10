@@ -30,6 +30,7 @@ import charts
 import bounce as bnc
 import cleaner
 import screener as scrmod
+from market_idea_scan import MARKET_MAX_DAILY_ALERTS, MARKET_MIN_CONFIDENCE, MARKET_SCAN_INTERVAL
 import clusters as clu
 import cscalp
 import events as evmod
@@ -354,6 +355,8 @@ async def cmd_diag(m: Message, store: Store, flow: FlowMonitor,
         f"T‑Invest: <b>{'подключён' if tinkoff.enabled() else 'нет токена'}</b>",
         f"Поток: <b>{stream_state}</b>",
         f"Скринер: <b>{len(scr.secs)} бумаг</b> · обновление {updated}",
+        f"Расширенный поиск: проверено <b>{flow.market_scan.checked}</b> инструментов после запуска "
+        f"· последние: {', '.join(flow.market_scan.last_batch) or '—'}",
         f"Хранилище: <b>{'доступно' if os.access(data_dir, os.W_OK) else 'нет записи'}</b>",
     ]
     if scr.error:
@@ -1048,6 +1051,29 @@ async def cmd_flow(m: Message, store: Store) -> None:
         f"🧪 Сырые события ленты: <b>{'включены' if p.raw_flow_alerts else 'выключены'}</b>\n\n"
         "По умолчанию киты, ритм, стены и всплески не шлются отдельно: они лишь контекст идеи.\n"
         "/flow on|off · /flow raw on|off")
+
+
+@router.message(Command("marketideas"))
+async def cmd_marketideas(m: Message, store: Store, flow: FlowMonitor) -> None:
+    """Conservative opt-in to additional *paper* trading ideas from the screener."""
+    profile = store.get(m.from_user.id)
+    args = (m.text or "").split()[1:]
+    if args and args[0].lower() in ("on", "off"):
+        profile.idea_market_alerts = args[0].lower() == "on"
+        store.save()
+    mode = "ВКЛЮЧЁН" if profile.idea_market_alerts else "ВЫКЛЮЧЕН"
+    await m.answer(
+        f"🌐 <b>Торговые идеи всего скринера: {mode}</b>\n"
+        "Избранные акции продолжают работать по-старому.\n"
+        f"Дополнительная нагрузка: небольшими партиями, не чаще одного запуска каждые {MARKET_SCAN_INTERVAL} сек.\n"
+        f"Минимальная уверенность для рынка: {MARKET_MIN_CONFIDENCE}/100.\n"
+        f"Не более {MARKET_MAX_DAILY_ALERTS} рыночных уведомлений в день.\n"
+        f"Проверено за текущий запуск: {flow.market_scan.checked}.\n\n"
+        "Включить: /marketideas on\n"
+        "Вернуть только избранное: /marketideas off\n\n"
+        "Это виртуальные идеи, без заявок брокеру. "
+        "Исследовательская статистика новой выборки не равна подтверждённой прибыльности."
+    )
 
 
 @router.message(Command("ideas"))
@@ -1794,6 +1820,7 @@ BOT_COMMANDS = [
     ("calendar", "Календарь: дивиденды, ЦБ, отчётности — /calendar 14"),
     ("event", "Добавить/удалить событие — /event add SBER 2026-11-05 МСФО"),
     ("ideas", "Торговые идеи и их статистика — /ideas 30"),
+    ("marketideas", "Идеи всего скринера — /marketideas on|off"),
     ("bounce", "Бумажные отскоки от локального минимума"),
     ("bouncestats", "Статистика отскоков в % — /bouncestats 30"),
     ("paperstats", "Бумажные сделки по кнопке «Взял»"),
