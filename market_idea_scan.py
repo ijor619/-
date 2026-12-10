@@ -15,6 +15,7 @@ MARKET_MAX_DAILY_ALERTS = max(1, min(10, int(os.getenv("IDEA_MARKET_MAX_DAILY_AL
 MARKET_MIN_CONFIDENCE = max(65, min(95, int(os.getenv("IDEA_MARKET_MIN_CONFIDENCE", "75"))))
 MARKET_MIN_TURNOVER_RUB = max(50_000_000, float(os.getenv("IDEA_MARKET_MIN_TURNOVER_RUB", "100000000")))
 MARKET_MAX_UNIVERSE = 120
+MARKET_FOCUS_COUNT = max(1, min(4, int(os.getenv("IDEA_MARKET_FOCUS_COUNT", "3"))))
 
 
 def eligible_tickers(screener) -> list[str]:
@@ -40,6 +41,27 @@ class MarketRotation:
         self.last_batch: list[str] = []
         self.universe_count = 0
         self.last_error = ""
+        self.focus_tickers: list[str] = []
+
+    def focus(self, screener, watched: set[str]) -> list[str]:
+        """Monitor a bounded set of active movers continuously for confirmations.
+
+        Rest of the screener still gets a low-rate rotating discovery pass.
+        """
+        pool = eligible_tickers(screener)
+        scored = []
+        for ticker in pool:
+            if ticker in watched:
+                continue
+            sec = screener.secs[ticker]
+            pct = sec.change("15m")
+            # No history != 0% market move; still admit liquid candidates
+            # as a low-priority fallback after a restart.
+            strength = abs(pct) if pct is not None else -1.0
+            scored.append((strength, sec.turnover, ticker))
+        scored.sort(key=lambda t: (-t[0], -t[1], t[2]))
+        self.focus_tickers = [ticker for _, _, ticker in scored[:MARKET_FOCUS_COUNT]]
+        return self.focus_tickers
 
     def next_batch(self, screener, watched: set[str], *, now: float | None = None) -> list[str]:
         now = time.time() if now is None else now
