@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import os
 import logging
 import time
@@ -743,7 +744,8 @@ class FlowMonitor:
             sector = ""
             if self.screener and ctx.ticker in self.screener.secs:
                 sector = self.screener.secs[ctx.ticker].sector or ""
-            observations.append((idea, ctx, stage, reason,
+            # Freeze *now*; later adaptive scoring mutates the Idea object.
+            observations.append((copy.deepcopy(idea), copy.deepcopy(ctx), stage, reason,
                                  "watchlist" if ctx.ticker in watched else "market", sector))
 
         def store_telemetry():
