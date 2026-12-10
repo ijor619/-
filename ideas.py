@@ -98,6 +98,7 @@ class Delivery:
     decision: str = ""       # taken / skipped
     chart_msg_id: int = 0    # one entry/result chart, edited through the lifecycle
     sent_ts: float = 0.0     # activation publication time; old rows fall back to idea time
+    market: bool = False      # delivered via optional all-market alerts
 
 
 @dataclass
